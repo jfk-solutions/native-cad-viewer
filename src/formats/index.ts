@@ -14,6 +14,8 @@ export const FUSION_MODEL_EXTENSIONS = ["f3d", "f3z"] as const;
 
 export const DEMO3D_MODEL_EXTENSIONS = ["demo3d", "raw3d"] as const;
 
+export const EPLAN_MODEL_EXTENSIONS = ["z13", "zw1"] as const;
+
 export const OCCT_MODEL_EXTENSIONS = ["step", "stp", "iges", "igs", "brep", "brp"] as const;
 
 export const SPECIAL_MODEL_EXTENSIONS = ["3dm", "bim", "fcstd", "ifc", "off", "sh3d"] as const;
@@ -31,7 +33,7 @@ export const THREE_RESOURCE_EXTENSIONS = [
   "dat",
 ] as const;
 
-const modelExtensions = new Set<string>([...CAD_MODEL_EXTENSIONS, ...NX_MODEL_EXTENSIONS, ...CREO_MODEL_EXTENSIONS, ...SOLIDEDGE_MODEL_EXTENSIONS, ...SOLIDWORKS_MODEL_EXTENSIONS, ...CATIA_MODEL_EXTENSIONS, ...FUSION_MODEL_EXTENSIONS, ...THREE_MODEL_EXTENSIONS, ...DEMO3D_MODEL_EXTENSIONS, ...OCCT_MODEL_EXTENSIONS, ...SPECIAL_MODEL_EXTENSIONS]);
+const modelExtensions = new Set<string>([...CAD_MODEL_EXTENSIONS, ...NX_MODEL_EXTENSIONS, ...CREO_MODEL_EXTENSIONS, ...SOLIDEDGE_MODEL_EXTENSIONS, ...SOLIDWORKS_MODEL_EXTENSIONS, ...CATIA_MODEL_EXTENSIONS, ...FUSION_MODEL_EXTENSIONS, ...THREE_MODEL_EXTENSIONS, ...DEMO3D_MODEL_EXTENSIONS, ...EPLAN_MODEL_EXTENSIONS, ...OCCT_MODEL_EXTENSIONS, ...SPECIAL_MODEL_EXTENSIONS]);
 const acceptedExtensions = new Set<string>([...modelExtensions, ...THREE_RESOURCE_EXTENSIONS]);
 const threeModelExtensions = new Set<string>(THREE_MODEL_EXTENSIONS);
 const directModelExtensions = new Set<string>([...THREE_MODEL_EXTENSIONS, ...DEMO3D_MODEL_EXTENSIONS, ...OCCT_MODEL_EXTENSIONS, ...SPECIAL_MODEL_EXTENSIONS]);
@@ -51,6 +53,16 @@ export function isAcceptedFile(path: string) {
 
 export function isModelFile(path: string) {
   return modelExtensions.has(fileExtension(path));
+}
+
+export function isExtractedEplanProject(files: readonly File[]) {
+  const names = files.map((file) => ((file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name).replace(/\\/g, "/").toLocaleLowerCase());
+  const withoutRoot = (path: string) => path.includes("/") ? path.slice(path.indexOf("/") + 1) : path;
+  return names.some((path) => withoutRoot(path) === "_bakinfo.xml") && names.some((path) => withoutRoot(path) === "page.eod");
+}
+
+export function isDirectorySelection(files: readonly File[]) {
+  return files.some((file) => ((file as File & { webkitRelativePath?: string }).webkitRelativePath || "").replace(/\\/g, "/").includes("/"));
 }
 
 export function isThreeModelFile(path: string) {

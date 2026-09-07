@@ -76,6 +76,8 @@ Links in **Open-source information or library** are implementation leads, not de
 | `.vtp` | VTK XML PolyData | Visualization Toolkit (VTK) | Yes | Open | Current Three.js loader; official [VTK](https://github.com/Kitware/VTK) |
 | `.xyz` | XYZ point cloud | Point-cloud and scanning tools | Yes | Open | Current Three.js loader; simple documented text layout with ecosystem-specific variants |
 | `.zip` | Packaged or mixed multi-format workspace | Viewer package containing supported model files and dependencies | Yes | Open | Combined discovery for native CAD documents and all supported direct-load model formats, with relative sidecar-resource resolution |
+| `.z13` | Legacy EPLAN 4/5 project archive | EPLAN 4 and EPLAN 5 | Yes | Closed | Current browser-compatible `electrical-file-formats` reader validates the nested ZIP project structure and exposes selectable pages, neutral graphics, functions, devices and source metadata |
+| `.zw1` | EPLAN Electric P8 project backup | EPLAN Electric P8 | Yes | Closed | Format-triggered `7z-wasm` extraction followed by the browser-compatible `electrical-file-formats` reader; extracted projects can also be selected through the general **Open folder** action |
 | `.xzip` | NX packaged document collection | Siemens NX | Yes | Closed | Current `simaticnx-file-format` ZIP/XZIP reader; exposes contained PRT documents and resolves sibling references |
 | `.3dxml` | 3DXML | Dassault Systèmes CATIA / 3DEXPERIENCE | No | Closed | No complete open-source reader identified; [Assimp tracks the restrictive format](https://github.com/assimp/assimp/issues/3145) |
 | `.abc` | Alembic | Film/VFX DCC tools | No | Open | Official [Alembic](https://github.com/alembic/alembic) library |

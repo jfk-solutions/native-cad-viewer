@@ -14,6 +14,7 @@ The minified browser runtime includes the following unpublished JFK Solutions li
 | `@jfk-solutions/catia-file-format` | 0.1.0 | Proprietary (final license pending) |
 | `@jfk-solutions/solidworks-file-format` | 0.1.0 | Proprietary (final license pending) |
 | `@jfk-solutions/step-file-format` | 0.1.0 | Proprietary (final license pending) |
+| `@jfk-solutions/eplan` and electrical format packages | 0.0.0 | Proprietary (final license pending) |
 
 ## Third-party open-source components
 
@@ -31,6 +32,7 @@ The browser runtime and application build also include the following third-party
 | `rhino3dm` | 8.17.0 | MIT |
 | `web-ifc` | 0.0.77 | MPL-2.0 |
 | `fflate` | 0.8.3 | MIT |
+| `7z-wasm` / 7-Zip | 1.2.0 / 24.09 | GNU LGPL 2.1 or later + unRAR restriction |
 | Online3DViewer importer algorithms | d025663 | MIT |
 | `react` / `react-dom` | 19.2.x | MIT |
 | `lucide-react` | 0.468.x | ISC |
@@ -52,5 +54,7 @@ The proprietary Siemens NX reader's attribution for the JT decoder implementatio
 The proprietary, unpublished STEP reader and tessellator is distributed as the dedicated minified `public/vendor/step-file-format.worker.min.js` browser worker. Its final license terms are pending.
 
 The optional OpenCascade.js CAD kernel used for IGES, BREP and embedded FreeCAD shapes remains a separately loaded and replaceable module; its complete LGPL 2.1 license is distributed at `public/vendor/opencascade/LICENSE`, and its corresponding source is available from https://github.com/donalffons/opencascade.js. The Rhino and IFC runtimes are likewise loaded only after their respective formats are selected. Their licenses are distributed at `public/vendor/rhino3dm/LICENSE` and `public/vendor/web-ifc/LICENSE.md`; the corresponding sources are available from https://github.com/mcneel/rhino3dm and https://github.com/ThatOpen/engine_web-ifc. The IFC JavaScript/WASM files remain governed by MPL-2.0 and are not relicensed under the viewer's proprietary license.
+
+The `7z-wasm` JavaScript module and 7-Zip WASM binary used to unpack EPLAN P8 `.zw1` backups are loaded only after that format is selected. The applicable GNU LGPL and unRAR restriction notices are distributed at `public/vendor/7z-wasm/License.txt` and `public/vendor/7z-wasm/unRarLicense.txt`.
 
 The OFF, DotBIM and FreeCAD archive import algorithms were adapted from Online3DViewer. Its MIT license and copyright notice are distributed at `public/vendor/licenses/Online3DViewer-LICENSE.md`.

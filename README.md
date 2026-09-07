@@ -1,6 +1,6 @@
 # Native CAD Viewer
 
-A modern, static 3D viewer by JFK Solutions for Autodesk Inventor, Siemens Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA V4/V5, SolidWorks, AutoCAD, Sweet Home 3D, Demo3D and common Three.js model formats. Files are parsed and rendered entirely in the browser: there is no upload service, no account and no Vault connection.
+A modern, static 2D drawing and 3D model viewer by JFK Solutions for Autodesk Inventor, Siemens Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA V4/V5, SolidWorks, EPLAN, AutoCAD, Sweet Home 3D, Demo3D and common Three.js model formats. Files are parsed and rendered entirely in the browser: there is no upload service, no account and no Vault connection.
 
 The repository is designed for GitHub Pages. The complete minified CAD runtime is checked in at `public/vendor/cad-viewer-runtime.min.js`, so a clean Pages build does not need unpublished packages or the sibling development repositories.
 
@@ -30,6 +30,8 @@ See the [complete model format support matrix](./FORMAT_SUPPORT.md) for all acce
 | `.sldprt` | SolidWorks parts with bounded saved display-list tessellation, feature-scoped materials, saved units/properties, previews and source diagnostics |
 | `.sldasm` | SolidWorks assemblies with bounded concurrent reference loading, transformed occurrences, native materials and saved display-list tessellation |
 | `.slddrw` | SolidWorks drawings with saved display geometry or embedded preview fallback |
+| `.Z13` | Legacy EPLAN 4/5 project archives with selectable pages, neutral vector graphics, function/device associations and source metadata |
+| `.zw1` / EPLAN P8 folder | P8 backups opened directly with a format-triggered 7-Zip WASM decoder, or extracted project folders selected through **Open folder**, with decoded page graphics, function placements, connection metadata and selectable pages |
 | `.dwg` | AutoCAD model space through `@node-projects/acad-ts` |
 | `.dxf` | ASCII and binary DXF; common line, arc, circle, polyline, point and 3D-face entities |
 | `.step`, `.stp` | STEP parts, assemblies, regularized Boolean solids, bounded half-spaces, analytic and locally refined spline curves/surfaces streamed and tessellated locally through the bundled dependency-free `step-file-format` Worker protocol, including Edition 3 companion references, ZIP/ZIP64 catalogs, materials, annotations, saved views and occurrence hierarchy |
@@ -59,6 +61,8 @@ See the [complete model format support matrix](./FORMAT_SUPPORT.md) for all acce
 
 For assemblies, package the IAM, Solid Edge ASM/PAR/PSM, Creo ASM/PRT, NX PRT, CATProduct or SLDASM and all referenced documents into one ZIP while retaining their relative paths. The viewer detects the workspace type, discovers candidate root documents and opens the assembly first. Solid Edge, Creo, NX, CATIA and other workspace files may also be selected together. Missing references remain visible through model metadata and diagnostics; the viewer never attempts to access Autodesk Vault.
 
+**Open folder** works for every supported CAD format, including Inventor workspaces and extracted EPLAN projects. Chromium browsers use the native File System Access directory picker when available; other browsers fall back to a directory-enabled file input. Files are still read locally and are not uploaded.
+
 Creo support reads native Creo Parametric and legacy Pro/ENGINEER `#UGC:2` PSB files through the browser-first `creo-file-format` reader. Complete persisted display strips render as 3D meshes; when those are unavailable, the explicit saved preview is shown and parser diagnostics explain the missing analytic geometry. The reader's byte-level `isCreoFile` check claims native Creo content before routing, so shared `.prt` and `.asm` extensions are never treated as proof of format.
 
 Solid Edge support reads native Compound File Binary `.par`, `.psm`, `.asm` and `.dft` documents through the browser-first `solidedge-file-format` reader. Ambiguous extensions are routed only after the library's byte-level `isSolidEdgeFile` check identifies native Solid Edge evidence. The current workspace API resolves assembly references, exact saved occurrence transforms and saved assembly configurations; applies native document, record-level and transparent face styles; and exposes properties, saved views, feature descriptors, sheet-metal parameters, PMI inventories, cache records, persistent IDs and parser diagnostics. Native triangle selections retain their display-record and persistent-ID provenance. Exact Parasolid B-Rep and DFT sheet graphics are not yet decoded; documents without a supported saved display mesh report that limitation instead of substituting invented geometry.
@@ -75,7 +79,10 @@ CATIA V4 support is intentionally isolated from V5 parsing. The viewer validates
 
 ## Viewer controls
 
+IDW, DFT, Creo DRW/SEC, SLDDRW, DWG, DXF and EPLAN pages open in a dedicated drawing view. Native documents identified as drawings, including Siemens NX PRT drawings, use the same route. Drawing mode renders available vector entities directly with Three.js and presents saved raster previews as a flat drafting canvas rather than an orbitable 3D sheet. It uses a locked orthographic camera aligned to the document's flattest axis, a paper-style background and pan/zoom controls; the grid, orbit camera, view cube, perspective/two-sided switches and 3D export menu are omitted.
+
 - **Move** — left-drag to orbit, right-drag to pan and scroll to zoom.
+- **Pan (drawings)** — left- or right-drag to move across the drawing and scroll to zoom. The camera cannot orbit away from the sheet.
 - **Select** — click geometry or an item in the model tree to inspect it in the property grid. Right-drag and scroll remain available.
 - **Linear / Perspective** — switch between an orthographic engineering view and a perspective camera.
 - **Two-sided** — render both sides of mesh surfaces for interior inspection, while preserving each format's original material settings when disabled.

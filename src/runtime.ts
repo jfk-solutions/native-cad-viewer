@@ -47,6 +47,8 @@ export type CadRuntime = {
   SolidEdgeThree: any;
   SolidWorks: any;
   SolidWorksThree: any;
+  Eplan: any;
+  ElectricalGraphics: any;
   Acad: any;
   loadOpenCascade: () => Promise<any>;
 };

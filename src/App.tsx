@@ -21,7 +21,8 @@ import {
 } from "lucide-react";
 import { Brand } from "./Brand";
 import { Viewer } from "./Viewer";
-import { ACCEPTED_FILE_TYPES, isAcceptedFile, isModelFile } from "./formats";
+import { ACCEPTED_FILE_TYPES, isAcceptedFile, isDirectorySelection, isExtractedEplanProject, isModelFile } from "./formats";
+import { configureDirectoryInput, pickDirectoryFiles } from "./files";
 
 const IMPRINT_URL = "https://github.com/jfk-solutions/.github/blob/main/profile/imprint.md";
 const PRIVACY_URL = `${import.meta.env.BASE_URL}datenschutz.html`;
@@ -43,6 +44,7 @@ function FormatPills() {
     <span><Box size={18} /> Fusion <b>F3D / F3Z</b></span>
     <span><Boxes size={18} /> CATIA <b>MODEL / CATPART / CATPRODUCT</b></span>
     <span><Boxes size={18} /> SolidWorks <b>SLDPRT / SLDASM</b></span>
+    <span><Layers3 size={18} /> EPLAN <b>Z13 / P8 PROJECT</b></span>
     <span><Layers3 size={18} /> AutoCAD <b>DWG / DXF</b></span>
     <span><Box size={18} /> CAD exchange <b>STEP / IGES / BREP</b></span>
     <span><Box size={18} /> CAD models <b>3DM / FCSTD</b></span>
@@ -72,16 +74,22 @@ export function DropZone({ onFiles, compact = false }: DropZoneProps) {
       tabIndex={0}
       onClick={() => input.current?.click()}
       onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") input.current?.click(); }}
-      aria-label="Choose or drop 3D model files"
+      aria-label="Choose or drop CAD files"
     >
       <input ref={input} hidden type="file" multiple accept={ACCEPTED_FILE_TYPES} onChange={(event) => takeFiles(event.target.files)} />
       <div className="drop-icon"><UploadCloud size={compact ? 20 : 27} strokeWidth={1.7} /></div>
       <div className="drop-copy">
-        <strong>{compact ? "Open another model" : "Drop your 3D model here"}</strong>
+        <strong>{compact ? "Open another document" : "Drop your CAD file here"}</strong>
         {!compact && <span>or click to browse your computer</span>}
       </div>
-      {!compact && <button type="button" className="choose-button">Choose files <ArrowRight size={16} /></button>}
-      {!compact && <div className="drop-formats">IPT · IAM · SOLID EDGE PAR / PSM / ASM · CREO PRT / ASM · NX PRT · F3D · CATIA · SOLIDWORKS · DWG · STEP · IFC</div>}
+      {!compact && <div className="choose-actions"><button type="button" className="choose-button">Choose files <ArrowRight size={16} /></button><label role="button" tabIndex={0} className="choose-folder-button" onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.currentTarget.click(); }} onClick={(event) => {
+        event.stopPropagation();
+        const selection = pickDirectoryFiles();
+        if (selection === undefined) return;
+        event.preventDefault();
+        selection.then((selected) => { if (selected.length) onFiles(selected); }).catch(console.error);
+      }}>Open folder<input ref={configureDirectoryInput} type="file" multiple onChange={(event) => takeFiles(event.target.files)} /></label></div>}
+      {!compact && <div className="drop-formats">IPT · IAM · SOLID EDGE · CREO · NX · FUSION · CATIA · SOLIDWORKS · EPLAN · DWG · STEP · IFC</div>}
     </div>
   );
 }
@@ -105,7 +113,7 @@ function Home({ onFiles }: { onFiles: (files: File[]) => void }) {
         <div className="hero-copy">
           <div className="eyebrow"><span /> Native CAD Viewer by JFK Solutions</div>
           <h1>Your CAD data.<br /><em>Right here.</em></h1>
-          <p>Open Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA, SolidWorks, AutoCAD, STEP, Rhino, FreeCAD, IFC and Sweet Home 3D files — plus common 3D formats — directly in your browser. No installation. No upload.</p>
+          <p>Open Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA, SolidWorks, EPLAN, AutoCAD, STEP, Rhino, FreeCAD, IFC and Sweet Home 3D files — plus common 3D formats — directly in your browser. No installation. No upload.</p>
           <div className="trust-row">
             <span><ShieldCheck size={17} /> Processed locally</span>
             <span><Zap size={17} /> Opens in seconds</span>
@@ -141,6 +149,7 @@ function Home({ onFiles }: { onFiles: (files: File[]) => void }) {
             <div><strong>CATIA V4</strong><span>.model documents with renderer geometry from a same-name AP214 .stp or .step companion, selected together or packaged in ZIP</span></div>
             <div><strong>CATIA V5</strong><span>.CATPart parts, .CATProduct assemblies, .CATShape geometry and .cgr representations, individually or in ZIP workspaces</span></div>
             <div><strong>SolidWorks</strong><span>.sldprt parts, .sldasm assemblies and .slddrw drawings, individually or in ZIP workspaces</span></div>
+            <div><strong>EPLAN Electric P8 and EPLAN 4/5</strong><span>P8 .ZW1 backups, extracted project folders and legacy .Z13 archives with selectable pages, decoded graphics and electrical metadata</span></div>
             <div><strong>AutoCAD</strong><span>.dwg and ASCII or binary .dxf drawings</span></div>
             <div><strong>CAD exchange</strong><span>.step, .stp, .iges, .igs, .brep and .brp geometry with names and colors</span></div>
             <div><strong>Rhino and FreeCAD</strong><span>.3dm models and visible Part/PartDesign geometry from .fcstd documents</span></div>
@@ -173,7 +182,7 @@ function Home({ onFiles }: { onFiles: (files: File[]) => void }) {
           </article>
           <article>
             <span className="card-index">03</span><div className="card-icon"><MousePointer2 /></div>
-            <h3>Made for inspection</h3><p>Intuitive orbit controls, object selection, assembly hierarchy and a focused property grid.</p>
+            <h3>Made for inspection</h3><p>Purpose-built 2D and 3D navigation, object selection, assembly hierarchy and a focused property grid.</p>
           </article>
         </div>
       </section>
@@ -182,7 +191,7 @@ function Home({ onFiles }: { onFiles: (files: File[]) => void }) {
         <div className="page-width cta-inner">
           <div>
             <span>CAD integration for your business</span>
-            <h2>Need Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA or SolidWorks file-reading support?</h2>
+            <h2>Need Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA, SolidWorks or EPLAN file-reading support?</h2>
             <p>We help companies bring native CAD data into their own applications and engineering workflows.</p>
           </div>
           <a className="contact-button" href={CONTACT_URL}>Discuss your use case <Mail size={18} /></a>
@@ -203,13 +212,22 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
 
   const openFiles = useCallback((next: File[]) => {
+    if (isDirectorySelection(next)) {
+      if (!isExtractedEplanProject(next) && !next.some((file) => isModelFile(file.name))) {
+        setError("No supported CAD document was found in this folder.");
+        return;
+      }
+      setError(null);
+      setFiles(next);
+      return;
+    }
     const unsupported = next.find((file) => !isAcceptedFile(file.name));
     if (unsupported) {
-      setError(`${unsupported.name} is not a supported model or resource file.`);
+      setError(`${unsupported.name} is not a supported CAD document or resource file.`);
       return;
     }
     if (!next.some((file) => isModelFile(file.name))) {
-      setError("Choose a supported 3D model file. Textures and sidecar files can be selected with it.");
+      setError("Choose a supported CAD document. Textures and sidecar files can be selected with it.");
       return;
     }
     setError(null);

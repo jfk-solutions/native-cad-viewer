@@ -23,6 +23,8 @@ const webIfcPackage = path.join(root, "node_modules", "web-ifc");
 const webIfcTarget = path.join(root, "public", "vendor", "web-ifc");
 const fflatePackage = path.join(root, "node_modules", "fflate");
 const fflateTarget = path.join(root, "public", "vendor", "fflate");
+const sevenZipPackage = path.join(root, "node_modules", "7z-wasm");
+const sevenZipTarget = path.join(root, "public", "vendor", "7z-wasm");
 const solidWorksLicense = path.join(root, "..", "solidworks-file-format", "LICENSE");
 const solidWorksNotices = path.join(root, "..", "solidworks-file-format", "THIRD_PARTY_NOTICES.md");
 const catiaLicense = path.join(root, "..", "catia-file-format", "LICENSE");
@@ -158,6 +160,14 @@ await copyFile(path.join(webIfcPackage, "LICENSE.md"), path.join(webIfcTarget, "
 
 await mkdir(fflateTarget, { recursive: true });
 await copyFile(path.join(fflatePackage, "LICENSE"), path.join(fflateTarget, "LICENSE"));
+
+// EPLAN P8 .zw1 archives load this decoder only when selected. Keeping the
+// WASM beside its licenses also avoids adding 1.6 MiB to the initial app load.
+await mkdir(sevenZipTarget, { recursive: true });
+await copyFile(path.join(sevenZipPackage, "7zz.es6.js"), path.join(sevenZipTarget, "7zz.es6.js"));
+await copyFile(path.join(sevenZipPackage, "7zz.wasm"), path.join(sevenZipTarget, "7zz.wasm"));
+await copyFile(path.join(sevenZipPackage, "License.txt"), path.join(sevenZipTarget, "License.txt"));
+await copyFile(path.join(sevenZipPackage, "unRarLicense.txt"), path.join(sevenZipTarget, "unRarLicense.txt"));
 
 await mkdir(licenseTarget, { recursive: true });
 await copyFile(solidWorksLicense, path.join(licenseTarget, "solidworks-file-format-LICENSE"));

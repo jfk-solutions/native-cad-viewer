@@ -13,6 +13,7 @@ import {
   Hand,
   Home,
   Layers3,
+  Languages,
   LoaderCircle,
   Maximize2,
   MousePointer2,
@@ -35,6 +36,8 @@ import { createFusionThreeFaceHighlight, createFusionThreeGroup, disposeFusionTh
 import { createNxThreeGroup, disposeNxThreeGroup } from "./formats/nx";
 import { createCreoThreeGroup, disposeCreoThreeGroup } from "./formats/creo";
 import { createSolidEdgeThreeGroup, disposeSolidEdgeThreeGroup, resolveSolidEdgeThreeHit } from "./formats/solidedge";
+import { createEplanPageGroup, disposeEplanPageGroup, openEplanWorkspace } from "./formats/eplan";
+import { configureDirectoryInput, pickDirectoryFiles } from "./files";
 
 type ViewerProps = {
   files: File[];
@@ -43,7 +46,9 @@ type ViewerProps = {
 };
 
 type RootOption = { path: string; label: string; kind: string };
+type DocumentLanguage = { code: string; label: string };
 type ViewMode = "linear" | "perspective";
+type DocumentMode = "drawing" | "model";
 type ToolMode = "move" | "select";
 type TreeItem = { id: string; label: string; kind: string; object: any; children: TreeItem[] };
 type PropertySection = { title: string; rows: { name: string; value: string }[] };
@@ -78,6 +83,16 @@ function extension(path: string) {
   return fileExtension(path);
 }
 
+function languageLabel(code: string) {
+  const locale = code.replace("_", "-");
+  try {
+    const name = new Intl.DisplayNames([navigator.language], { type: "language" }).of(locale);
+    return name && name.toLocaleLowerCase() !== locale.toLocaleLowerCase() ? `${name} (${code})` : code;
+  } catch {
+    return code;
+  }
+}
+
 function kindFor(path: string) {
   return ({
     iam: "Assembly", ipt: "Part", idw: "Drawing", ipn: "Presentation", ide: "iFeature",
@@ -100,7 +115,14 @@ function kindFor(path: string) {
     bim: "DotBIM model", fcstd: "FreeCAD document", ifc: "IFC building model", off: "OFF mesh",
     sh3d: "Sweet Home 3D project",
     demo3d: "Demo3D project", raw3d: "RAW3D scene",
+    z13: "EPLAN 4/5 project", zw1: "EPLAN P8 backup", eplan: "EPLAN page drawing",
   } as Record<string, string>)[extension(path)] ?? "3D model";
+}
+
+const DRAWING_EXTENSIONS = new Set(["idw", "dft", "drw", "sec", "slddrw", "dwg", "dxf", "eplan"]);
+
+function documentModeFor(path: string, kind: string): DocumentMode {
+  return DRAWING_EXTENSIONS.has(extension(path)) || /\b(?:drawing|draft)\b/i.test(kind) ? "drawing" : "model";
 }
 
 function readableBytes(value: number) {
@@ -149,8 +171,8 @@ function objectProperties(object: any, hit?: any): PropertySection[] {
   if (!object) return [];
   object.updateWorldMatrix?.(true, false);
   const position = object.getWorldPosition ? object.getWorldPosition(object.position.clone()) : object.position;
-  const metadata = object.userData?.inventor ?? object.userData?.creo ?? object.userData?.solidedge ?? object.userData?.nx ?? object.userData?.solidworks ?? object.userData?.catia ?? object.userData?.fusion ?? object.userData?.sweethome3d ?? object.userData?.raw3d ?? object.userData?.demo3d ?? {};
-  const metadataTitle = object.userData?.inventor ? "Inventor metadata" : object.userData?.creo ? "Creo metadata" : object.userData?.solidedge ? "Solid Edge metadata" : object.userData?.nx ? "Siemens NX metadata" : object.userData?.solidworks ? "SolidWorks metadata" : object.userData?.catia ? "CATIA metadata" : object.userData?.fusion ? "Fusion metadata" : object.userData?.sweethome3d ? "Sweet Home 3D metadata" : object.userData?.raw3d ? "RAW3D metadata" : "Demo3D metadata";
+  const metadata = object.userData?.eplan ?? object.userData?.inventor ?? object.userData?.creo ?? object.userData?.solidedge ?? object.userData?.nx ?? object.userData?.solidworks ?? object.userData?.catia ?? object.userData?.fusion ?? object.userData?.sweethome3d ?? object.userData?.raw3d ?? object.userData?.demo3d ?? {};
+  const metadataTitle = object.userData?.eplan ? "EPLAN metadata" : object.userData?.inventor ? "Inventor metadata" : object.userData?.creo ? "Creo metadata" : object.userData?.solidedge ? "Solid Edge metadata" : object.userData?.nx ? "Siemens NX metadata" : object.userData?.solidworks ? "SolidWorks metadata" : object.userData?.catia ? "CATIA metadata" : object.userData?.fusion ? "Fusion metadata" : object.userData?.sweethome3d ? "Sweet Home 3D metadata" : object.userData?.raw3d ? "RAW3D metadata" : "Demo3D metadata";
   const primary = [
     { name: "Name", value: object.name || metadata.name || "Unnamed object" },
     { name: "Type", value: metadata.kind ? cleanName(metadata.kind) : object.type },
@@ -209,10 +231,10 @@ function IconForKind({ kind }: { kind: string }) {
 }
 
 function buildTree(object: any, prefix = "root", depth = 0): TreeItem {
-  const kind = cleanName(object.userData?.inventor?.kind ?? object.userData?.creo?.kind ?? object.userData?.solidedge?.kind ?? object.userData?.nx?.kind ?? object.userData?.solidworks?.kind ?? object.userData?.catia?.kind ?? object.userData?.sweethome3d?.kind ?? object.userData?.raw3d?.kind ?? object.userData?.demo3d?.kind ?? object.type ?? "Object");
+  const kind = cleanName(object.userData?.eplan?.kind ?? object.userData?.inventor?.kind ?? object.userData?.creo?.kind ?? object.userData?.solidedge?.kind ?? object.userData?.nx?.kind ?? object.userData?.solidworks?.kind ?? object.userData?.catia?.kind ?? object.userData?.sweethome3d?.kind ?? object.userData?.raw3d?.kind ?? object.userData?.demo3d?.kind ?? object.type ?? "Object");
   return {
     id: `${prefix}-${object.id}`,
-    label: object.name || object.userData?.inventor?.name || object.userData?.creo?.name || object.userData?.solidedge?.name || object.userData?.nx?.name || object.userData?.solidworks?.name || object.userData?.catia?.name || object.userData?.sweethome3d?.name || object.userData?.raw3d?.name || object.userData?.demo3d?.name || kind,
+    label: object.name || object.userData?.eplan?.name || object.userData?.inventor?.name || object.userData?.creo?.name || object.userData?.solidedge?.name || object.userData?.nx?.name || object.userData?.solidworks?.name || object.userData?.catia?.name || object.userData?.sweethome3d?.name || object.userData?.raw3d?.name || object.userData?.demo3d?.name || kind,
     kind,
     object,
     children: depth > 7 ? [] : (object.children ?? [])
@@ -242,9 +264,9 @@ function TreeNode({ item, level, selected, onSelect, onToggleVisibility }: { ite
   );
 }
 
-function PropertyGrid({ sections }: { sections: PropertySection[] }) {
+function PropertyGrid({ sections, drawing = false }: { sections: PropertySection[]; drawing?: boolean }) {
   if (!sections.length) {
-    return <div className="property-empty"><Crosshair size={24} /><strong>Select an object</strong><span>Choose Select mode, then click a face or item in the model tree.</span></div>;
+    return <div className="property-empty"><Crosshair size={24} /><strong>Select {drawing ? "an entity" : "an object"}</strong><span>Choose Select mode, then click {drawing ? "an entity in the drawing" : "a face or item in the model tree"}.</span></div>;
   }
   return <div className="property-sections">{sections.map((section, index) => (
     <section key={`${section.title}-${index}`}>
@@ -553,6 +575,29 @@ function setModelTwoSided(model: any, enabled: boolean, THREE: any, originalSide
   });
 }
 
+function prepareDrawingAppearance(model: any, THREE: any) {
+  const visited = new Set<object>();
+  model?.traverse?.((object: any) => {
+    if (!object.isLine && !object.isLineSegments && !object.isPoints) return;
+    const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+    for (const material of materials) {
+      if (!material?.isMaterial || visited.has(material) || material.map || !material.color) continue;
+      visited.add(material);
+      const color = material.color as { r: number; g: number; b: number; setHSL: (h: number, s: number, l: number) => void; getHSL: (target: any) => any };
+      const luminance = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+      if (luminance > 0.58) {
+        const hsl = color.getHSL({ h: 0, s: 0, l: 0 });
+        color.setHSL(hsl.h, Math.min(hsl.s, 0.72), 0.22);
+      }
+      material.needsUpdate = true;
+    }
+    if (object.isPoints && object.material?.isPointsMaterial) object.material.sizeAttenuation = false;
+    object.renderOrder = Math.max(object.renderOrder ?? 0, 10);
+  });
+  model.userData.drawingPrepared = true;
+  model.userData.drawingRenderer = `Three.js ${THREE.REVISION ?? ""}`.trim();
+}
+
 async function createSolidWorksModel(runtime: CadRuntime, document: any, renderScene?: any) {
   const { THREE, SolidWorks, SolidWorksThree } = runtime;
   const model = SolidWorksThree.createSolidWorksThreeGroup(renderScene ?? document, { mergeFaces: true });
@@ -638,17 +683,22 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<any>(null);
   const rootLoaderRef = useRef<((path: string) => Promise<void>) | null>(null);
+  const languageLoaderRef = useRef<((code: string, path: string) => Promise<void>) | null>(null);
   const exportControllerRef = useRef<AbortController | null>(null);
   const [status, setStatus] = useState("Preparing viewer…");
   const [progress, setProgress] = useState(4);
   const [error, setError] = useState<string | null>(null);
   const [roots, setRoots] = useState<RootOption[]>([]);
   const [activeRoot, setActiveRoot] = useState("");
+  const [documentLanguages, setDocumentLanguages] = useState<DocumentLanguage[]>([]);
+  const [activeLanguage, setActiveLanguage] = useState("");
+  const [languageLoading, setLanguageLoading] = useState(false);
   const [tree, setTree] = useState<TreeItem | null>(null);
   const [selected, setSelected] = useState<any>(null);
   const [properties, setProperties] = useState<PropertySection[]>([]);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+  const [documentMode, setDocumentMode] = useState<DocumentMode>("model");
   const [viewMode, setViewMode] = useState<ViewMode>("perspective");
   const [twoSided, setTwoSided] = useState(false);
   const twoSidedRef = useRef(twoSided);
@@ -665,6 +715,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
 
   const title = activeRoot || files[0]?.name || "CAD workspace";
   const activeKind = useMemo(() => roots.find((root) => root.path.toLocaleLowerCase() === activeRoot.toLocaleLowerCase())?.kind ?? kindFor(title), [activeRoot, roots, title]);
+  const isDrawing = documentMode === "drawing";
   const sourceFileLabel = files.length > 1 ? `${files[0].name} +${files.length - 1} more` : files[0]?.name || "Unknown file";
   const sourceFileTitle = files.map((file) => file.name).join("\n");
   const fileSize = useMemo(() => files.reduce((total, file) => total + file.size, 0), [files]);
@@ -730,6 +781,9 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
     const start = async () => {
       try {
         setError(null);
+        setDocumentLanguages([]);
+        setActiveLanguage("");
+        languageLoaderRef.current = null;
         setStatus("Loading the private 3D engine…");
         setProgress(10);
         const runtime = await loadCadRuntime();
@@ -742,6 +796,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         renderer.toneMapping = THREE.AgXToneMapping;
         renderer.toneMappingExposure = 1.05;
         const defaultBackgroundColor = new THREE.Color(0x111719);
+        const drawingBackgroundColor = new THREE.Color(0xe8e9e4);
         renderer.setClearColor(defaultBackgroundColor, 1);
         const scene = new THREE.Scene();
         scene.background = defaultBackgroundColor.clone();
@@ -788,8 +843,27 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           cameraDirection: new THREE.Vector3(),
           centerOffset: new THREE.Vector3(),
           modelSize: 10,
+          documentMode: "model" as DocumentMode,
           originalMaterialSides: new WeakMap<object, number>(),
         };
+        const applyDocumentMode = (mode: DocumentMode) => {
+          const drawing = mode === "drawing";
+          engine.documentMode = mode;
+          engine.grid.visible = !drawing;
+          engine.controls.enableRotate = !drawing;
+          const background = drawing ? drawingBackgroundColor : defaultBackgroundColor;
+          scene.background = background.clone();
+          scene.fog.color.copy(background);
+          renderer.setClearColor(background, 1);
+          if (drawing) {
+            engine.camera = linear;
+            controls.object = linear;
+          } else {
+            engine.camera = perspective;
+            controls.object = perspective;
+          }
+        };
+        engine.applyDocumentMode = applyDocumentMode;
         engineRef.current = engine;
 
         const resize = () => {
@@ -887,11 +961,39 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           const radius = Math.max(size / 2, 1e-9);
           engine.bounds = bounds;
           engine.modelSize = size;
-          if (scene.fog?.isFogExp2) scene.fog.density = Math.min(0.002, 0.25 / size);
+          if (scene.fog?.isFogExp2) scene.fog.density = engine.documentMode === "drawing" ? 0 : Math.min(0.002, 0.25 / size);
           controls.target.copy(center);
-          const direction = new THREE.Vector3(1, 0.72, 1).normalize();
           const rect = canvas.getBoundingClientRect();
           const aspect = rect.width / Math.max(rect.height, 1);
+          if (engine.documentMode === "drawing") {
+            const dimensions = [sizeVector.x, sizeVector.y, sizeVector.z];
+            const flatAxis = dimensions.indexOf(Math.min(...dimensions));
+            const direction = flatAxis === 0
+              ? new THREE.Vector3(1, 0, 0)
+              : flatAxis === 1
+                ? new THREE.Vector3(0, 1, 0)
+                : new THREE.Vector3(0, 0, 1);
+            const up = flatAxis === 1 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+            const drawingWidth = Math.max(flatAxis === 0 ? sizeVector.z : sizeVector.x, 1e-9);
+            const drawingHeight = Math.max(flatAxis === 1 ? sizeVector.z : sizeVector.y, 1e-9);
+            const distance = Math.max(size * 1.25, 1e-6);
+            engine.orthoHeight = Math.max(drawingHeight, drawingWidth / Math.max(aspect, 1e-9)) * 1.08;
+            linear.position.copy(center).addScaledVector(direction, distance);
+            linear.up.copy(up);
+            linear.near = 0;
+            linear.far = Math.max(distance + size, 1e-6);
+            linear.zoom = 1;
+            linear.left = -engine.orthoHeight * aspect / 2;
+            linear.right = engine.orthoHeight * aspect / 2;
+            linear.top = engine.orthoHeight / 2;
+            linear.bottom = -engine.orthoHeight / 2;
+            linear.updateProjectionMatrix();
+            engine.camera = linear;
+            controls.object = linear;
+            controls.update();
+            return;
+          }
+          const direction = new THREE.Vector3(1, 0.72, 1).normalize();
           const verticalFov = THREE.MathUtils.degToRad(perspective.fov);
           const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspect);
           const fitFov = Math.min(verticalFov, horizontalFov);
@@ -919,9 +1021,10 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
 
         const releaseModel = () => {
           engine.stepSource = null;
-          scene.background = defaultBackgroundColor.clone();
-          scene.fog.color.copy(defaultBackgroundColor);
-          renderer.setClearColor(defaultBackgroundColor, 1);
+          const background = engine.documentMode === "drawing" ? drawingBackgroundColor : defaultBackgroundColor;
+          scene.background = background.clone();
+          scene.fog.color.copy(background);
+          renderer.setClearColor(background, 1);
           if (!engine.model) return;
           if (engine.mixer) {
             engine.mixer.stopAllAction();
@@ -932,7 +1035,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           if (engine.model.userData?.solidworksDocument) {
             disposeSolidWorksPreview(engine.model);
             SolidWorksThree.disposeSolidWorksThreeGroup?.(engine.model);
-          } else if (!disposeCreoThreeGroup(engine.model) && !disposeSolidEdgeThreeGroup(runtime, engine.model) && !disposeNxThreeGroup(engine.model) && !disposeCatiaThreeGroup(engine.model) && !disposeFusionThreeGroup(runtime, engine.model) && !disposeDemo3DModel(engine.model)) InventorThree.disposeInventorThreeGroup?.(engine.model);
+          } else if (!disposeEplanPageGroup(engine.model) && !disposeCreoThreeGroup(engine.model) && !disposeSolidEdgeThreeGroup(runtime, engine.model) && !disposeNxThreeGroup(engine.model) && !disposeCatiaThreeGroup(engine.model) && !disposeFusionThreeGroup(runtime, engine.model) && !disposeDemo3DModel(engine.model)) InventorThree.disposeInventorThreeGroup?.(engine.model);
           for (const url of engine.objectUrls ?? []) URL.revokeObjectURL(url);
           engine.objectUrls = [];
           engine.model = null;
@@ -988,9 +1091,10 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
             engine.mixer.clipAction(model.animations[0]).play();
             clock.start();
           }
-          setModelTwoSided(model, twoSidedRef.current, THREE, engine.originalMaterialSides);
+          if (engine.documentMode === "drawing") prepareDrawingAppearance(model, THREE);
+          else setModelTwoSided(model, twoSidedRef.current, THREE, engine.originalMaterialSides);
           frameObject(model);
-          applyDefaultStepView(model);
+          if (engine.documentMode !== "drawing") applyDefaultStepView(model);
           model.traverse((object: any) => {
             if (object.isPoints && object.material?.isPointsMaterial) {
               object.material.size = object.userData?.stepPointSize == null
@@ -1038,6 +1142,42 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           try { return await source.read(0, Math.min(source.size, maximumBytes)); }
           finally { await source.close?.(); }
         };
+
+        setStatus("Detecting EPLAN projects…");
+        setProgress(20);
+        let eplanWorkspace = await openEplanWorkspace(runtime, files, (nextStatus, nextProgress) => {
+          if (!disposed) {
+            setStatus(nextStatus);
+            setProgress(nextProgress);
+          }
+        });
+        const eplanRootOptions: RootOption[] = eplanWorkspace ? [...eplanWorkspace.roots] : [];
+        const eplanDocumentPaths = new Set(eplanRootOptions.map((item) => item.path.toLocaleLowerCase()));
+        let openEplanRoot: ((path: string) => Promise<void>) | undefined;
+        if (eplanWorkspace) {
+          openEplanRoot = async (path: string) => {
+            if (disposed) return;
+            const generation = ++rootGeneration;
+            rootController?.abort();
+            const controller = new AbortController();
+            rootController = controller;
+            const isCurrent = () => !disposed && !controller.signal.aborted && generation === rootGeneration;
+            setActiveRoot(path);
+            setTree(null);
+            clearSelection();
+            setError(null);
+            setStatus(`Rendering ${path.split("/").pop()}…`);
+            setProgress(70);
+            releaseModel();
+            const model = createEplanPageGroup(runtime, eplanWorkspace!, path);
+            if (!isCurrent()) {
+              disposeEplanPageGroup(model);
+              return;
+            }
+            setProgress(90);
+            presentModel(model);
+          };
+        }
 
         // Creo shares extensions such as .prt and .asm with other CAD systems.
         // Ask the Creo reader to claim native PSB content before routing it.
@@ -1748,10 +1888,20 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           }
         };
 
-        const rootOptions = [...inventorRootOptions, ...creoRootOptions, ...solidEdgeRootOptions, ...nxRootOptions, ...fusionRootOptions, ...solidWorksRootOptions, ...catiaRootOptions, ...catiaV4RootOptions, ...directRootOptions, ...archiveDirectRootOptions];
+        const rootOptions = [...eplanRootOptions, ...inventorRootOptions, ...creoRootOptions, ...solidEdgeRootOptions, ...nxRootOptions, ...fusionRootOptions, ...solidWorksRootOptions, ...catiaRootOptions, ...catiaV4RootOptions, ...directRootOptions, ...archiveDirectRootOptions];
         if (!rootOptions.length) throw new Error("No supported CAD document was found in this selection.");
         setRoots(rootOptions);
         const openWorkspaceRoot = async (path: string) => {
+          const root = rootOptions.find((item) => item.path.toLocaleLowerCase() === path.toLocaleLowerCase());
+          const nextDocumentMode = documentModeFor(path, root?.kind ?? kindFor(path));
+          if (nextDocumentMode === "drawing") setExportMenu(false);
+          setDocumentMode(nextDocumentMode);
+          setViewMode(nextDocumentMode === "drawing" ? "linear" : "perspective");
+          engine.applyDocumentMode(nextDocumentMode);
+          if (eplanDocumentPaths.has(path.toLocaleLowerCase())) {
+            if (!openEplanRoot) throw new Error(`The EPLAN page ${path} is unavailable.`);
+            return openEplanRoot(path);
+          }
           if (creoDocumentsByPath.has(path.toLocaleLowerCase())) {
             if (!openCreoRoot) throw new Error(`The Creo workspace for ${path} is unavailable.`);
             return openCreoRoot(path);
@@ -1793,6 +1943,28 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         };
         rootLoaderRef.current = openWorkspaceRoot;
         await openWorkspaceRoot(rootOptions[0].path);
+        if (eplanWorkspace && eplanWorkspace.availableLanguageCodes.length > 1) {
+          const languages = eplanWorkspace.availableLanguageCodes.map((code) => ({ code, label: languageLabel(code) }));
+          setDocumentLanguages(languages);
+          setActiveLanguage(eplanWorkspace.preferredLanguageCode ?? languages[0]!.code);
+          languageLoaderRef.current = async (code, path) => {
+            if (disposed || !eplanDocumentPaths.has(path.toLocaleLowerCase())) return;
+            const selectedPageIndex = eplanWorkspace!.roots.findIndex(
+              (root) => root.path.toLocaleLowerCase() === path.toLocaleLowerCase());
+            const updated = await openEplanWorkspace(runtime, files, (nextStatus, nextProgress) => {
+              if (!disposed) {
+                setStatus(nextStatus);
+                setProgress(nextProgress);
+              }
+            }, { preferredLanguageCode: code });
+            if (!updated) throw new Error("The EPLAN project could not be reopened in the selected language.");
+            eplanWorkspace = updated;
+            const nextPath = updated.roots[Math.max(selectedPageIndex, 0)]?.path ?? updated.roots[0]?.path;
+            if (!nextPath) throw new Error("The EPLAN project contains no pages in the selected language.");
+            await openEplanRoot!(nextPath);
+            setActiveLanguage(code);
+          };
+        }
       } catch (cause) {
         console.error(cause);
         if (!disposed) {
@@ -1809,6 +1981,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
       exportControllerRef.current?.abort();
       rootController?.abort();
       rootLoaderRef.current = null;
+      languageLoaderRef.current = null;
       cancelAnimationFrame(animation);
       resizeObserver?.disconnect();
       workspace?.close?.().catch(console.warn);
@@ -1826,15 +1999,15 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
 
   useEffect(() => {
     const engine = engineRef.current;
-    if (!engine?.model) return;
+    if (!engine?.model || isDrawing) return;
     setModelTwoSided(engine.model, twoSided, engine.THREE, engine.originalMaterialSides);
-  }, [twoSided]);
+  }, [isDrawing, twoSided]);
 
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
     const previous = engine.camera;
-    const next = viewMode === "linear" ? engine.linear : engine.perspective;
+    const next = isDrawing || viewMode === "linear" ? engine.linear : engine.perspective;
     if (previous !== next) {
       next.position.copy(previous.position);
       next.quaternion.copy(previous.quaternion);
@@ -1843,18 +2016,19 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
       engine.controls.object = next;
       engine.controls.update();
     }
-  }, [viewMode, status]);
+  }, [isDrawing, viewMode, status]);
 
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
     const { THREE, controls } = engine;
-    controls.mouseButtons.LEFT = toolMode === "move" ? THREE.MOUSE.ROTATE : undefined;
+    controls.enableRotate = !isDrawing;
+    controls.mouseButtons.LEFT = toolMode === "move" ? (isDrawing ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE) : undefined;
     controls.mouseButtons.MIDDLE = THREE.MOUSE.DOLLY;
     controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
-    controls.touches.ONE = toolMode === "move" ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN;
+    controls.touches.ONE = toolMode === "move" ? (isDrawing ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE) : THREE.TOUCH.PAN;
     controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
-  }, [toolMode, status]);
+  }, [isDrawing, toolMode, status]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1889,8 +2063,8 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
       if ((event.target as HTMLElement)?.matches("input, select, textarea")) return;
-      if (event.key === "1") setViewMode("linear");
-      if (event.key === "2") setViewMode("perspective");
+      if (!isDrawing && event.key === "1") setViewMode("linear");
+      if (!isDrawing && event.key === "2") setViewMode("perspective");
       if (event.key.toLowerCase() === "m") setToolMode("move");
       if (event.key.toLowerCase() === "s") setToolMode("select");
       if (event.key.toLowerCase() === "f") engineRef.current?.frame?.();
@@ -1898,7 +2072,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
     };
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [clearSelection]);
+  }, [clearSelection, isDrawing]);
 
   const setPreset = (preset: "front" | "top" | "right" | "iso") => {
     const engine = engineRef.current;
@@ -1928,6 +2102,24 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
       console.error(cause);
       setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("Could not open this document");
+    }
+  };
+
+  const switchLanguage = async (code: string) => {
+    if (!languageLoaderRef.current || languageLoading || code === activeLanguage) return;
+    setLanguageLoading(true);
+    setError(null);
+    setStatus(`Switching drawing language to ${code}…`);
+    setProgress(35);
+    try {
+      await languageLoaderRef.current(code, activeRoot);
+    } catch (cause) {
+      console.error(cause);
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setStatus("Could not switch document language");
+      setProgress(100);
+    } finally {
+      setLanguageLoading(false);
     }
   };
 
@@ -2002,7 +2194,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
   };
 
   return (
-    <main className={`viewer-shell ${leftOpen ? "left-open" : ""} ${rightOpen ? "right-open" : ""}`}>
+    <main className={`viewer-shell ${isDrawing ? "drawing-viewer" : "model-viewer"} ${leftOpen ? "left-open" : ""} ${rightOpen ? "right-open" : ""}`}>
       <header className="viewer-header">
         <button className="viewer-brand" onClick={onClose} type="button" aria-label="Back to Native CAD Viewer homepage"><BrandIcon className="viewer-brand-logo" /><span className="viewer-brand-copy">Native CAD Viewer</span></button>
         <div className="document-title">
@@ -2011,7 +2203,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
             <span>{title.split(/[\\/]/).pop()}</span>{roots.length > 1 && <ChevronDown size={14} />}
           </button>
           <span className="file-meta" title={sourceFileTitle}>Source: {sourceFileLabel} · {activeKind} · {readableBytes(fileSize)}</span>
-          {openMenu && <div className="root-menu" role="dialog" aria-label="Open a model from this selection">
+          {openMenu && <div className="root-menu" role="dialog" aria-label="Open a document from this selection">
             <div className="root-menu-search">
               <Search size={15} />
               <input
@@ -2019,8 +2211,8 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
                 value={rootQuery}
                 onChange={(event) => setRootQuery(event.target.value)}
                 onKeyDown={(event) => { if (event.key === "Escape") setOpenMenu(false); }}
-                placeholder="Filter models and documents…"
-                aria-label="Filter available models"
+                placeholder="Filter documents…"
+                aria-label="Filter available documents"
               />
               {rootQuery && <button type="button" onClick={() => setRootQuery("")} aria-label="Clear document filter"><X size={14} /></button>}
             </div>
@@ -2028,16 +2220,32 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
               <button type="button" className={rootType === "all" ? "active" : ""} onClick={() => setRootType("all")}>All <b>{roots.length.toLocaleString()}</b></button>
               {rootTypes.map(([type, count]) => <button key={type} type="button" className={rootType === type ? "active" : ""} onClick={() => setRootType(type)} title={`Show only .${type} documents`}>{type.toUpperCase()} <b>{count.toLocaleString()}</b></button>)}
             </div>
-            <div className="root-menu-summary"><span>Available models</span><b>{filteredRoots.length.toLocaleString()} / {roots.length.toLocaleString()}</b></div>
+            <div className="root-menu-summary"><span>Available documents</span><b>{filteredRoots.length.toLocaleString()} / {roots.length.toLocaleString()}</b></div>
             <div className="root-menu-list" role="listbox">
               {filteredRoots.map((root) => <button key={root.path} type="button" role="option" aria-selected={activeRoot === root.path} title={root.path} className={`root-option ${activeRoot === root.path ? "active" : ""}`} onClick={() => { setOpenMenu(false); setRootQuery(""); setRootType("all"); switchRoot(root.path); }}><IconForKind kind={root.kind} /><span><strong title={root.path}>{root.label}</strong><small>{root.kind} · .{extension(root.path).toUpperCase()}</small></span></button>)}
-              {!filteredRoots.length && <div className="root-menu-empty"><Search size={19} /><span>No matching models</span><button type="button" onClick={() => setRootQuery("")}>Clear filter</button></div>}
+              {!filteredRoots.length && <div className="root-menu-empty"><Search size={19} /><span>No matching documents</span><button type="button" onClick={() => setRootQuery("")}>Clear filter</button></div>}
             </div>
           </div>}
         </div>
         <div className="viewer-actions">
+          {documentLanguages.length > 1 && <label className="language-selector" title="Drawing language">
+            <Languages size={16} />
+            <span>Language</span>
+            <select value={activeLanguage} disabled={languageLoading}
+              onChange={(event) => void switchLanguage(event.target.value)} aria-label="Drawing language">
+              {documentLanguages.map((language) => <option key={language.code} value={language.code}>{language.label}</option>)}
+            </select>
+          </label>}
           <button className="open-file-button" type="button" onClick={() => { setOpenMenu(false); setExportMenu(false); }}><FolderOpen size={16} /> Open <input type="file" multiple accept={ACCEPTED_FILE_TYPES} onChange={(event) => event.target.files?.length && onOpenFiles([...event.target.files])} /></button>
-          <div className="export-control">
+          <label className="open-folder-button" role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.currentTarget.click(); }} onClick={(event) => {
+            setOpenMenu(false);
+            setExportMenu(false);
+            const selection = pickDirectoryFiles();
+            if (selection === undefined) return;
+            event.preventDefault();
+            selection.then((selected) => { if (selected.length) onOpenFiles(selected); }).catch(console.error);
+          }}><FolderOpen size={16} /> Folder<input ref={configureDirectoryInput} type="file" multiple onChange={(event) => event.target.files?.length && onOpenFiles([...event.target.files])} /></label>
+          {!isDrawing && <div className="export-control">
             <button className="export-button" type="button" disabled={!engineRef.current?.model || Boolean(exporting)} aria-haspopup="menu" aria-expanded={exportMenu} onClick={() => { setOpenMenu(false); setExportMenu(!exportMenu); }}>
               {exporting ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}<span>{exporting ? `Exporting ${exporting === "gltf" ? "glTF" : exporting.toUpperCase()}…` : "Export"}</span><ChevronDown size={13} />
             </button>
@@ -2048,7 +2256,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
               </button>)}
               <div className="export-menu-note">Exact STEP export is available for Inventor IPT and IAM documents with native B-Rep geometry. It runs locally in this browser.</div>
             </div>}
-          </div>
+          </div>}
           {exportNotice && <div className={`export-notice ${exportNotice.startsWith("Export failed") ? "error" : ""}`} role="status"><span>{exportNotice}</span><button type="button" onClick={() => { if (exporting === "step") exportControllerRef.current?.abort(); else setExportNotice(null); }} aria-label={exporting === "step" ? "Cancel STEP export" : "Dismiss export message"}><X size={13} /></button></div>}
           <a className="viewer-imprint" href={PRIVACY_URL} target="_blank" rel="noreferrer">Datenschutz</a>
           <a className="viewer-imprint" href={IMPRINT_URL} target="_blank" rel="noreferrer">Impressum</a>
@@ -2058,39 +2266,41 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
       </header>
 
       <aside className={`model-panel ${leftOpen ? "" : "closed"}`}>
-        <div className="panel-heading"><div><span>Model</span><small>{roots.length > 1 ? `${roots.length} models` : activeKind}</small></div><button type="button" onClick={() => setLeftOpen(false)} aria-label="Close model panel"><PanelLeftClose size={17} /></button></div>
-        <div className="tree-search"><Search size={14} /><input placeholder="Filter model" aria-label="Filter model" /></div>
-        <div className="model-tree">{tree ? <TreeNode item={tree} level={0} selected={selected} onSelect={selectObject} onToggleVisibility={toggleObjectVisibility} /> : <div className="tree-loading"><LoaderCircle className="spin" size={18} /> Reading model…</div>}</div>
-        <div className="model-stats"><span><strong>{stats.objects.toLocaleString()}</strong> objects</span><span><strong>{stats.triangles.toLocaleString()}</strong> triangles</span></div>
+        <div className="panel-heading"><div><span>{isDrawing ? "Drawing" : "Model"}</span><small>{roots.length > 1 ? `${roots.length} documents` : activeKind}</small></div><button type="button" onClick={() => setLeftOpen(false)} aria-label={`Close ${isDrawing ? "drawing" : "model"} panel`}><PanelLeftClose size={17} /></button></div>
+        <div className="tree-search"><Search size={14} /><input placeholder={`Filter ${isDrawing ? "drawing" : "model"}`} aria-label={`Filter ${isDrawing ? "drawing" : "model"}`} /></div>
+        <div className="model-tree">{tree ? <TreeNode item={tree} level={0} selected={selected} onSelect={selectObject} onToggleVisibility={toggleObjectVisibility} /> : <div className="tree-loading"><LoaderCircle className="spin" size={18} /> Reading {isDrawing ? "drawing" : "model"}…</div>}</div>
+        <div className="model-stats"><span><strong>{stats.objects.toLocaleString()}</strong> {isDrawing ? "entities" : "objects"}</span><span><strong>{stats.triangles.toLocaleString()}</strong> {isDrawing ? "filled faces" : "triangles"}</span></div>
       </aside>
 
-      <section className="viewport">
-        <canvas ref={canvasRef} className={toolMode === "select" ? "select-cursor" : "move-cursor"} />
+      <section className={`viewport ${isDrawing ? "drawing-viewport" : ""}`}>
+        <canvas ref={canvasRef} className={toolMode === "select" ? "select-cursor" : "move-cursor"} aria-label={isDrawing ? "2D drawing viewport" : "3D model viewport"} />
         {!leftOpen && <button className="panel-reopen left" type="button" onClick={() => setLeftOpen(true)} title="Show model tree"><PanelLeftOpen size={18} /></button>}
         {!rightOpen && <button className="panel-reopen right" type="button" onClick={() => setRightOpen(true)} title="Show properties"><PanelRightOpen size={18} /></button>}
 
         <div className="viewer-toolbar" role="toolbar" aria-label="Viewer tools">
           <div className="segmented">
-            <button type="button" className={toolMode === "move" ? "active" : ""} onClick={() => setToolMode("move")} title="Move model (M)"><Hand size={17} /><span>Move</span></button>
+            <button type="button" className={toolMode === "move" ? "active" : ""} onClick={() => setToolMode("move")} title={`${isDrawing ? "Pan drawing" : "Move model"} (M)`}><Hand size={17} /><span>{isDrawing ? "Pan" : "Move"}</span></button>
             <button type="button" className={toolMode === "select" ? "active" : ""} onClick={() => setToolMode("select")} title="Select object (S)"><MousePointer2 size={17} /><span>Select</span></button>
           </div>
           <span className="toolbar-divider" />
-          <button type="button" onClick={() => engineRef.current?.frame?.()} title="Fit model (F)" aria-label="Fit model"><Maximize2 size={17} /></button>
-          <button className="home-fit-button" type="button" onClick={goHome} title="Home: isometric view and fit model" aria-label="Home: isometric view and fit model"><Home size={17} /><span>Home</span></button>
-          <span className="toolbar-divider" />
-          <div className="segmented view-switch">
-            <button type="button" className={viewMode === "linear" ? "active" : ""} onClick={() => setViewMode("linear")}><Ruler size={16} />Linear</button>
-            <button type="button" className={viewMode === "perspective" ? "active" : ""} onClick={() => setViewMode("perspective")}><Box size={16} />Perspective</button>
-          </div>
-          <span className="toolbar-divider" />
-          <div className="segmented surface-switch">
-            <button type="button" className={twoSided ? "active" : ""} aria-pressed={twoSided} onClick={() => setTwoSided((enabled) => !enabled)} title="Render front and back faces for interior inspection">
-              <Layers3 size={16} /><span>Two-sided</span>
-            </button>
-          </div>
+          <button type="button" onClick={() => engineRef.current?.frame?.()} title={isDrawing ? "Fit drawing (F)" : "Fit model (F)"} aria-label={isDrawing ? "Fit drawing" : "Fit model"}><Maximize2 size={17} />{isDrawing && <span>Fit drawing</span>}</button>
+          {isDrawing ? <div className="drawing-mode-badge"><Layers3 size={15} /><span>2D drawing</span></div> : <>
+            <button className="home-fit-button" type="button" onClick={goHome} title="Home: isometric view and fit model" aria-label="Home: isometric view and fit model"><Home size={17} /><span>Home</span></button>
+            <span className="toolbar-divider" />
+            <div className="segmented view-switch">
+              <button type="button" className={viewMode === "linear" ? "active" : ""} onClick={() => setViewMode("linear")}><Ruler size={16} />Linear</button>
+              <button type="button" className={viewMode === "perspective" ? "active" : ""} onClick={() => setViewMode("perspective")}><Box size={16} />Perspective</button>
+            </div>
+            <span className="toolbar-divider" />
+            <div className="segmented surface-switch">
+              <button type="button" className={twoSided ? "active" : ""} aria-pressed={twoSided} onClick={() => setTwoSided((enabled) => !enabled)} title="Render front and back faces for interior inspection">
+                <Layers3 size={16} /><span>Two-sided</span>
+              </button>
+            </div>
+          </>}
         </div>
 
-        <div className="view-cube" aria-label="Standard views">
+        {!isDrawing && <div className="view-cube" aria-label="Standard views">
           <div className="view-cube-body">
             <button className="cube-top" type="button" onClick={() => setPreset("top")} title="Top view">Top</button>
             <button className="cube-front" type="button" onClick={() => setPreset("front")} title="Front view">Front</button>
@@ -2099,22 +2309,22 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           <span className="cube-axis cube-axis-x">X</span>
           <span className="cube-axis cube-axis-y">Y</span>
           <span className="cube-axis cube-axis-z">Z</span>
-        </div>
+        </div>}
 
         {status !== "Ready" && <div className={`loading-card ${error ? "error" : ""}`}>
           <div className="loading-icon">{error ? <X /> : <LoaderCircle className="spin" />}</div>
-          <div><strong>{status}</strong><span>{error ?? "Large assemblies can take a moment — all processing stays on this device."}</span></div>
+          <div><strong>{status}</strong><span>{error ?? (isDrawing ? "Complex drawings can take a moment — all processing stays on this device." : "Large assemblies can take a moment — all processing stays on this device.")}</span></div>
           {!error && <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>}
           {error && <button className="loading-dismiss" type="button" onClick={() => { setError(null); setStatus("Ready"); setProgress(100); }} aria-label="Close message" title="Close message"><X size={16} /></button>}
         </div>}
 
-        <div className="camera-hint"><span><b>Left drag</b> orbit</span><span><b>Right drag</b> pan</span><span><b>Scroll</b> zoom</span><span><b>Double-click</b> focus</span></div>
-        <div className="viewport-status"><span className="ready-dot" /> {status === "Ready" ? "Local session" : status}<span>WebGL</span></div>
+        <div className="camera-hint">{isDrawing ? <><span><b>Left drag</b> pan</span><span><b>Scroll</b> zoom</span><span><b>F</b> fit drawing</span></> : <><span><b>Left drag</b> orbit</span><span><b>Right drag</b> pan</span><span><b>Scroll</b> zoom</span><span><b>Double-click</b> focus</span></>}</div>
+        <div className="viewport-status"><span className="ready-dot" /> {status === "Ready" ? "Local session" : status}<span>{isDrawing ? "2D vector · WebGL" : "3D · WebGL"}</span></div>
       </section>
 
       <aside className={`property-panel ${rightOpen ? "" : "closed"}`}>
         <div className="panel-heading"><div><span>Properties</span><small>{selected ? selected.name || selected.type : "Nothing selected"}</small></div><button type="button" onClick={() => setRightOpen(false)} aria-label="Close properties"><PanelRightClose size={17} /></button></div>
-        <PropertyGrid sections={properties} />
+        <PropertyGrid sections={properties} drawing={isDrawing} />
       </aside>
     </main>
   );
