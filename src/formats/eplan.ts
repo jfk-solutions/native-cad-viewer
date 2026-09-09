@@ -546,8 +546,11 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
     let object: any;
     const lineMaterial = lineMaterialFor(element);
     const fillMaterial = fillMaterialFor(element);
+    const sourceElementId = renderResult?.getSourceElementIds(element.id)?.[0] ??
+      String(element.id).split(":resolved:", 1)[0];
+    const fn = functionsByGraphic.get(element.id) ?? functionsByGraphic.get(sourceElementId);
     if (element instanceof ElectricalGraphics.PolylineGraphicElement) {
-      if (!element.isFilled) {
+      if (!element.isFilled && !fn) {
         let batch = polylineBatches.get(lineMaterial);
         if (!batch) {
           batch = { positions: [], count: 0 };
@@ -558,7 +561,9 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
         continue;
       }
       const points = element.points.map((point: any) => ({ x: point.xMillimeters, y: point.yMillimeters }));
-      object = filledShapeWithOutline(THREE, points, fillMaterial, lineMaterial, element.isClosed);
+      object = element.isFilled
+        ? filledShapeWithOutline(THREE, points, fillMaterial, lineMaterial, element.isClosed)
+        : lineObject(THREE, element.points, lineMaterial, element.isClosed);
     } else if (element instanceof ElectricalGraphics.RectangleGraphicElement) {
       const minX = Math.min(element.cornerA.xMillimeters, element.cornerB.xMillimeters);
       const maxX = Math.max(element.cornerA.xMillimeters, element.cornerB.xMillimeters);
@@ -636,9 +641,6 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
       }
     }
     if (!object) continue;
-    const sourceElementId = renderResult?.getSourceElementIds(element.id)?.[0] ??
-      String(element.id).split(":resolved:", 1)[0];
-    const fn = functionsByGraphic.get(element.id) ?? functionsByGraphic.get(sourceElementId);
     applyElementMetadata(object, element, fn, fn?.deviceId ? devicesById.get(fn.deviceId) : undefined);
     group.add(object);
   }
