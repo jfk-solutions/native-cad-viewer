@@ -306,6 +306,46 @@ function lineObject(THREE: any, points: readonly any[], material: any, closed = 
   return line;
 }
 
+function appendLineSegments(target: number[], points: readonly any[], material: any, closed = false) {
+  if (points.length < 2) return;
+  const pattern = material.userData?.eplanDashPattern as readonly number[] | undefined;
+  let patternIndex = 0;
+  let patternRemaining = pattern?.[0] ?? 0;
+  let drawing = true;
+  const segmentCount = closed ? points.length : points.length - 1;
+  for (let index = 0; index < segmentCount; index += 1) {
+    const first = points[index];
+    const second = points[(index + 1) % points.length];
+    const firstX = first.xMillimeters;
+    const firstY = first.yMillimeters;
+    const deltaX = second.xMillimeters - firstX;
+    const deltaY = second.yMillimeters - firstY;
+    const length = Math.hypot(deltaX, deltaY);
+    if (length <= Number.EPSILON) continue;
+    if (!pattern?.length) {
+      target.push(firstX, firstY, 0, second.xMillimeters, second.yMillimeters, 0);
+      continue;
+    }
+    let offset = 0;
+    while (offset < length - Number.EPSILON) {
+      const step = Math.min(patternRemaining, length - offset);
+      if (drawing && step > Number.EPSILON) {
+        const from = offset / length;
+        const to = (offset + step) / length;
+        target.push(firstX + deltaX * from, firstY + deltaY * from, 0,
+          firstX + deltaX * to, firstY + deltaY * to, 0);
+      }
+      offset += step;
+      patternRemaining -= step;
+      if (patternRemaining <= Number.EPSILON) {
+        patternIndex = (patternIndex + 1) % pattern.length;
+        patternRemaining = pattern[patternIndex];
+        drawing = patternIndex % 2 === 0;
+      }
+    }
+  }
+}
+
 function dashPattern(element: any) {
   const units = [undefined, [4, 2], [1, 2], [4, 2, 1, 2], [4, 2, 1, 2, 1, 2], [4, 2, 1, 2, 1, 4], [8, 2, 1, 2]][element.strokeStyle ?? 0] as readonly number[] | undefined;
   if (!units) return undefined;
@@ -500,16 +540,25 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
     return material;
   };
   const textCache = new Map<string, { material: any; aspect: number }>();
+  const polylineBatches = new Map<any, { positions: number[]; count: number }>();
 
   for (const element of renderDrawing.elements) {
     let object: any;
     const lineMaterial = lineMaterialFor(element);
     const fillMaterial = fillMaterialFor(element);
     if (element instanceof ElectricalGraphics.PolylineGraphicElement) {
+      if (!element.isFilled) {
+        let batch = polylineBatches.get(lineMaterial);
+        if (!batch) {
+          batch = { positions: [], count: 0 };
+          polylineBatches.set(lineMaterial, batch);
+        }
+        appendLineSegments(batch.positions, element.points, lineMaterial, element.isClosed);
+        batch.count += 1;
+        continue;
+      }
       const points = element.points.map((point: any) => ({ x: point.xMillimeters, y: point.yMillimeters }));
-      object = element.isFilled
-        ? filledShapeWithOutline(THREE, points, fillMaterial, lineMaterial, element.isClosed)
-        : lineObject(THREE, element.points, lineMaterial, element.isClosed);
+      object = filledShapeWithOutline(THREE, points, fillMaterial, lineMaterial, element.isClosed);
     } else if (element instanceof ElectricalGraphics.RectangleGraphicElement) {
       const minX = Math.min(element.cornerA.xMillimeters, element.cornerB.xMillimeters);
       const maxX = Math.max(element.cornerA.xMillimeters, element.cornerB.xMillimeters);
@@ -591,6 +640,15 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
       String(element.id).split(":resolved:", 1)[0];
     const fn = functionsByGraphic.get(element.id) ?? functionsByGraphic.get(sourceElementId);
     applyElementMetadata(object, element, fn, fn?.deviceId ? devicesById.get(fn.deviceId) : undefined);
+    group.add(object);
+  }
+  for (const [material, batch] of polylineBatches) {
+    if (!batch.positions.length) continue;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(batch.positions, 3));
+    const object = new THREE.LineSegments(geometry, material);
+    object.name = `${batch.count.toLocaleString()} polyline graphics`;
+    object.userData.eplan = { kind: "batched polyline graphics", entities: batch.count };
     group.add(object);
   }
   return group;
