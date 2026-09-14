@@ -577,13 +577,14 @@ function setModelTwoSided(model: any, enabled: boolean, THREE: any, originalSide
 
 function prepareDrawingAppearance(model: any, THREE: any) {
   const visited = new Set<object>();
+  const preserveExactLineColors = Boolean(model?.userData?.eplan);
   model?.traverse?.((object: any) => {
     if (!object.isLine && !object.isLineSegments && !object.isPoints) return;
     const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
     for (const material of materials) {
       if (!material?.isMaterial || visited.has(material) || material.map || !material.color) continue;
       visited.add(material);
-      if (material.userData?.eplanExactColor) continue;
+      if (preserveExactLineColors || material.userData?.eplanExactColor) continue;
       const color = material.color as { r: number; g: number; b: number; setHSL: (h: number, s: number, l: number) => void; getHSL: (target: any) => any };
       const luminance = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
       if (luminance > 0.58) {
