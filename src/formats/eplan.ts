@@ -503,7 +503,7 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
   const defaultColor = 0x000000;
   const strokeColors = [
     0x000000, 0xff0000, 0xffff00, 0x008000, 0x00ffff, 0x0000ff, 0xff00ff,
-    0xffffff, 0x404040, 0x808080, 0x70a348, 0xd3d3d3,
+    0xffffff, 0x404040, 0x808080, 0x70a348, 0xd3d3d3, 0x00ff00, 0xff7f7f,
   ];
   const lineMaterials = new Map<string, any>();
   const fillMaterials = new Map<number, any>();
