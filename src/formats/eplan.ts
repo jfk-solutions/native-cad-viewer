@@ -613,7 +613,16 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
         : lineObject(THREE, points.map((point) => ({ xMillimeters: point.x, yMillimeters: point.y })), lineMaterial, element.isSegment);
     } else if (element instanceof ElectricalGraphics.TextGraphicElement) {
       object = textSprite(THREE, element, strokeColors[element.color] ?? defaultColor, textCache);
-      object.position.set(element.position.xMillimeters, element.position.yMillimeters, 0.08);
+      const isPlotFrameText = String(element.id).startsWith("eplan-p8-default-plot-frame:");
+      object.position.set(element.position.xMillimeters, element.position.yMillimeters, isPlotFrameText ? -0.08 : 0.08);
+      if (isPlotFrameText) {
+        // eView paints the plot-frame group before the page group. Keep its
+        // watermark/title text depth-tested so later schematic geometry can
+        // cover it while retaining sprite-based text rendering.
+        object.material.depthTest = true;
+        object.material.depthWrite = false;
+        object.renderOrder = 0;
+      }
     } else if (element instanceof ElectricalGraphics.SymbolGraphicElement) {
       continue;
     } else if (element instanceof ElectricalGraphics.ImageGraphicElement) {
