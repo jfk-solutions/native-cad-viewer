@@ -524,6 +524,7 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
         linejoin: "round",
         toneMapped: false,
       });
+      material.userData.eplanExactColor = true;
       material.userData.eplanDashPattern = pattern;
       material.userData.eplanStrokeLineCap = element.strokeLineCap ?? 2;
       lineMaterials.set(key, material);
