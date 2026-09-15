@@ -549,6 +549,9 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
         linecap: lineCap,
         linejoin: "round",
         toneMapped: false,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
       });
       material.userData.eplanExactColor = true;
       material.userData.eplanDashPattern = pattern;
@@ -561,15 +564,21 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
     const color = colorFor(element);
     let material = fillMaterials.get(color);
     if (!material) {
-      material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+      material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide,
+        transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
       fillMaterials.set(color, material);
     }
     return material;
   };
   const textCache = new Map<string, { material: any; aspect: number }>();
-  const polylineBatches = new Map<any, { positions: number[]; count: number }>();
+  // A 2D drawing uses paint order, not material sorting or coincident depth.
+  // Only consecutive strokes can be batched without crossing a symbol/fill.
+  const polylineBatches: { material: any; positions: number[]; count: number; order: number }[] = [];
+  let activeBatch: typeof polylineBatches[number] | undefined;
+  let paintOrder = 0;
 
   for (const element of renderDrawing.elements) {
+    const order = paintOrder++ * 2;
     let object: any;
     const lineMaterial = lineMaterialFor(element);
     const fillMaterial = fillMaterialFor(element);
@@ -578,10 +587,11 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
     const fn = functionsByGraphic.get(element.id) ?? functionsByGraphic.get(sourceElementId);
     if (element instanceof ElectricalGraphics.PolylineGraphicElement) {
       if (!element.isFilled && !fn) {
-        let batch = polylineBatches.get(lineMaterial);
-        if (!batch) {
-          batch = { positions: [], count: 0 };
-          polylineBatches.set(lineMaterial, batch);
+        let batch = activeBatch;
+        if (!batch || batch.material !== lineMaterial) {
+          batch = { material: lineMaterial, positions: [], count: 0, order };
+          polylineBatches.push(batch);
+          activeBatch = batch;
         }
         appendLineSegments(batch.positions, element.points, lineMaterial, element.isClosed);
         batch.count += 1;
@@ -676,15 +686,29 @@ export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorksp
         object = lineObject(THREE, points, lineMaterial, true);
       }
     }
+    activeBatch = undefined;
     if (!object) continue;
+    let childOrder = order;
+    object.traverse((child: any) => {
+      child.renderOrder = child.material ? childOrder : 0;
+      if (child.material) {
+        for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+          material.transparent = true;
+          material.depthTest = false;
+          material.depthWrite = false;
+        }
+        childOrder += 1;
+      }
+    });
     applyElementMetadata(object, element, fn, fn?.deviceId ? devicesById.get(fn.deviceId) : undefined);
     group.add(object);
   }
-  for (const [material, batch] of polylineBatches) {
+  for (const batch of polylineBatches) {
     if (!batch.positions.length) continue;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(batch.positions, 3));
-    const object = new THREE.LineSegments(geometry, material);
+    const object = new THREE.LineSegments(geometry, batch.material);
+    object.renderOrder = batch.order;
     object.name = `${batch.count.toLocaleString()} polyline graphics`;
     object.userData.eplan = { kind: "batched polyline graphics", entities: batch.count };
     group.add(object);
