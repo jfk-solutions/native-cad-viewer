@@ -22,6 +22,16 @@ type EplanProgress = (status: string, progress: number) => void;
 
 const MAX_EXTRACTED_FILES = 100_000;
 const MAX_EXTRACTED_BYTES = 1024 * 1024 * 1024;
+const browserFileBytes = new WeakMap<File, Promise<Uint8Array>>();
+
+function readBrowserFile(file: File): Promise<Uint8Array> {
+  let bytes = browserFileBytes.get(file);
+  if (bytes === undefined) {
+    bytes = file.arrayBuffer().then((buffer) => new Uint8Array(buffer));
+    browserFileBytes.set(file, bytes);
+  }
+  return bytes;
+}
 
 export type EplanWorkspace = {
   readonly result: EplanReadResult;
@@ -31,6 +41,13 @@ export type EplanWorkspace = {
     renderResult?: any;
     unresolvedSymbolDiagnostics: readonly Record<string, unknown>[];
   }>;
+  /** Resolves expensive form/symbol/autoconnection geometry once, when a page is opened. */
+  readonly resolvePage: (path: string) => {
+    page: any;
+    drawing: any;
+    renderResult?: any;
+    unresolvedSymbolDiagnostics: readonly Record<string, unknown>[];
+  } | undefined;
   readonly roots: readonly { path: string; label: string; kind: string }[];
   readonly availableLanguageCodes: readonly string[];
   readonly preferredLanguageCode?: string;
@@ -56,7 +73,7 @@ function browserProjectFile(file: File, path = file.name): BrowserProjectFile {
     name: path.slice(path.lastIndexOf("/") + 1),
     path,
     length: file.size,
-    read: async () => new Uint8Array(await file.arrayBuffer()),
+    read: () => readBrowserFile(file),
   };
 }
 
@@ -87,7 +104,9 @@ function browserProjectDirectory(files: readonly File[]) {
 }
 
 function extractedFile(data: Uint8Array, path: string) {
-  const file = new File([data.slice().buffer], path.slice(path.lastIndexOf("/") + 1));
+  const bytes = data.slice();
+  const file = new File([bytes.buffer], path.slice(path.lastIndexOf("/") + 1));
+  browserFileBytes.set(file, Promise.resolve(bytes));
   try {
     Object.defineProperty(file, "webkitRelativePath", { configurable: true, value: path });
     return file;
@@ -108,7 +127,7 @@ async function extractZw1(file: File, onProgress?: EplanProgress) {
   });
   const archivePath = "/project.zw1";
   const outputPath = "/eplan";
-  sevenZip.FS.writeFile(archivePath, new Uint8Array(await file.arrayBuffer()));
+  sevenZip.FS.writeFile(archivePath, await readBrowserFile(file));
   sevenZip.FS.mkdir(outputPath);
   onProgress?.(`Extracting ${file.name}…`, 32);
   const callMain = sevenZip.callMain as unknown as (args: string[]) => number;
@@ -145,10 +164,7 @@ function pageRootPath(page: any, index: number) {
 
 function workspaceFromResult(Eplan: any, ElectricalGraphics: any, result: EplanReadResult): EplanWorkspace {
   const drawingByPage = new Map(result.drawings.map((drawing) => [drawing.pageId, drawing]));
-  const renderResultByPage = new Map<string, any>(result.format === "p8"
-    ? Eplan.EplanProjectDrawingResolver.resolveElectricalSchematicsWithMetadata(result)
-      .map((renderResult: any) => [renderResult.drawing.pageId, renderResult])
-    : []);
+  const renderResultByPage = new Map<string, any>();
   const definitionIds = new Set(result.symbolDefinitions.map((definition: any) => definition.symbolDefinitionId));
   const pagesByPath = new Map<string, {
     page: any;
@@ -172,15 +188,25 @@ function workspaceFromResult(Eplan: any, ElectricalGraphics: any, result: EplanR
     pagesByPath.set(path.toLocaleLowerCase(), {
       page,
       drawing,
-      renderResult: renderResultByPage.get(page.id),
       unresolvedSymbolDiagnostics: Object.freeze(unresolvedSymbolDiagnostics),
     });
     return { path, label: page.name || `Page ${index + 1}`, kind: "EPLAN page drawing", hasGraphics: drawing.elements.length > 0, index };
   }).sort((left: any, right: any) => Number(!left.hasGraphics) - Number(!right.hasGraphics) || left.index - right.index)
     .map(({ path, label, kind }: any) => ({ path, label, kind }));
+  const resolvePage = (path: string) => {
+    const entry = pagesByPath.get(path.toLocaleLowerCase());
+    if (!entry || result.format !== "p8") return entry;
+    let renderResult = renderResultByPage.get(entry.page.id);
+    if (renderResult === undefined) {
+      renderResult = Eplan.EplanProjectDrawingResolver.resolveElectricalSchematicWithMetadata(result, entry.drawing);
+      renderResultByPage.set(entry.page.id, renderResult);
+    }
+    return { ...entry, renderResult };
+  };
   return {
     result,
     pagesByPath,
+    resolvePage,
     roots,
     availableLanguageCodes: Object.freeze([...(result.availableLanguageCodes ?? [])]),
     ...(result.preferredLanguageCode === undefined ? {} : { preferredLanguageCode: result.preferredLanguageCode }),
@@ -464,7 +490,7 @@ function applyElementMetadata(object: any, element: any, electricalFunction?: an
 
 export function createEplanPageGroup(runtime: CadRuntime, workspace: EplanWorkspace, path: string) {
   const { THREE, ElectricalGraphics } = runtime;
-  const entry = workspace.pagesByPath.get(path.toLocaleLowerCase());
+  const entry = workspace.resolvePage(path);
   if (!entry) throw new Error(`The EPLAN page ${path} is unavailable.`);
   const { page, drawing, renderResult, unresolvedSymbolDiagnostics } = entry;
   const project = workspace.result.project;
