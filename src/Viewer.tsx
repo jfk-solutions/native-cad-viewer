@@ -1321,8 +1321,11 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
               const detail = document.diagnostics?.find((item: any) => item.severity !== "info")?.message;
               throw new Error(detail ?? `No saved Solid Edge display mesh was decoded from ${path}.`);
             }
+            setStatus("Resolving Solid Edge texture assets…");
+            const textureAssets = await solidEdgeWorkspace.resolveTextureAssets(document, { signal: controller.signal });
+            if (!isCurrent()) return;
             setStatus("Preparing Solid Edge materials and geometry…");
-            const model = await createSolidEdgeThreeGroup(runtime, document, path);
+            const model = await createSolidEdgeThreeGroup(runtime, document, path, textureAssets);
             if (!isCurrent()) {
               disposeSolidEdgeThreeGroup(runtime, model);
               return;

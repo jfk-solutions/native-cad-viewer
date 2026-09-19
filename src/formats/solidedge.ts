@@ -27,12 +27,18 @@ type SolidEdgeDocument = {
   diagnostics: readonly { code: string; message: string }[];
 };
 
-export async function createSolidEdgeThreeGroup(runtime: CadRuntime, document: SolidEdgeDocument, sourcePath: string) {
+export async function createSolidEdgeThreeGroup(
+  runtime: CadRuntime,
+  document: SolidEdgeDocument,
+  sourcePath: string,
+  textureAssets: readonly unknown[] = [],
+) {
   const model = await runtime.SolidEdgeThree.createSolidEdgeThreeGroup(document, {
     three: runtime.THREE,
     sourcePath,
     unitScale: 1,
     applyDisplayOrientation: true,
+    textureAssets,
   });
   const metadata = model.userData.solidedge ?? {};
   const { properties: _nestedProperties, diagnostics: _diagnostics, ...baseMetadata } = metadata;
