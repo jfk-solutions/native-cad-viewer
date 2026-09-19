@@ -10,21 +10,24 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "bundle:vendor": "node scripts/build-vendor.mjs"
+    "bundle:vendor": "node scripts/build-vendor.mjs",
+    "test:formats": "node scripts/test-format-adapters.mjs",
+    "test:browser": "node scripts/test-format-browser.mjs"
   },
   "dependencies": {
     "@jfk-solutions/demo3d-file-format": "^1.8.0",
-    "@node-projects/acad-ts": "^3.0.2",
+    "@node-projects/acad-ts": "^3.2.0",
     "7z-wasm": "^1.2.0",
     "fflate": "0.8.3",
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "rhino3dm": "8.17.0",
-    "three": "^0.185.0",
+    "rhino3dm": "^8.35.0",
+    "three": "^0.186.0",
     "web-ifc": "0.0.77"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",
@@ -34,5 +37,10 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "@jfk-solutions/demo3d-file-format": {
+      "three": "$three"
+    }
   }
 }

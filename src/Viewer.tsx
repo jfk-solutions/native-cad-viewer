@@ -995,7 +995,10 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
             controls.update();
             return;
           }
-          const direction = new THREE.Vector3(1, 0.72, 1).normalize();
+          const savedCreoCamera = object.userData?.creoCamera;
+          const direction = savedCreoCamera?.direction?.clone() ?? new THREE.Vector3(1, 0.72, 1).normalize();
+          perspective.up.copy(savedCreoCamera?.up ?? new THREE.Vector3(0, 1, 0));
+          linear.up.copy(perspective.up);
           const verticalFov = THREE.MathUtils.degToRad(perspective.fov);
           const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspect);
           const fitFov = Math.min(verticalFov, horizontalFov);
@@ -1209,10 +1212,16 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         const creoDocumentsByPath = new Map<string, any>();
         const creoRootOptions: RootOption[] = [];
         for (const item of creoArchive?.documents ?? []) {
+          const composed = Creo.composeCreoAssemblyScene(creoArchive, item.path);
+          const document = composed ? {
+            ...item.document,
+            scene: composed.scene,
+            unresolvedOccurrences: composed.unresolvedOccurrences,
+          } : item.document;
           let path = item.path.replace(/\\/g, "/");
           let suffix = 2;
           while (creoDocumentsByPath.has(path.toLocaleLowerCase())) path = `${suffix++}/${item.path.replace(/\\/g, "/")}`;
-          creoDocumentsByPath.set(path.toLocaleLowerCase(), item.document);
+          creoDocumentsByPath.set(path.toLocaleLowerCase(), document);
           creoRootOptions.push({ path, label: path, kind: `Creo ${item.document.kind}` });
         }
         creoRootOptions.sort((left, right) => {

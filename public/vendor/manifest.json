@@ -1,0 +1,60 @@
+{
+  "version": "51ff12b1b141df28",
+  "libraries": {
+    "inventor-file-format": {
+      "revision": "80e7a7da9e4523ad64a385aadb8a1266b317debe",
+      "modified": false
+    },
+    "step-file-format": {
+      "revision": "d766221eb66f781a89ff433e20e2257075b39335",
+      "modified": false
+    },
+    "creo-file-format": {
+      "revision": "a1dbbabed958a1388031f5a4f68630dd9c637e7a",
+      "modified": false
+    },
+    "solidedge-file-format": {
+      "revision": "a9ad42ad644bd522410cd90074863f650f6a4c21",
+      "modified": false
+    },
+    "simaticnx-file-format": {
+      "revision": "0981c661c6895b9c86a221bfe4b28afd43a7c380",
+      "modified": false
+    },
+    "catia-file-format": {
+      "revision": "bbc040d7d52c6309021e0c40061b8a21a2b2ddba",
+      "modified": false
+    },
+    "fusion-file-format": {
+      "revision": "37019b078602d18d365f8dc0a15ff627fa7d9187",
+      "modified": false
+    },
+    "solidworks-file-format": {
+      "revision": "29f4f31dc3d4d1eff992c05c9970503a665ae552",
+      "modified": false
+    }
+  },
+  "packages": {
+    "three": "0.186.0",
+    "@node-projects/acad-ts": "3.2.0",
+    "@jfk-solutions/demo3d-file-format": "1.8.0",
+    "rhino3dm": "8.35.0",
+    "web-ifc": "0.0.77",
+    "fflate": "0.8.3",
+    "7z-wasm": "1.2.0",
+    "opencascade.js": "2.0.0-beta.b5ff984"
+  },
+  "assets": {
+    "7z-wasm/7zz.es6.js": "f2010cb8d734cac7290a2b27278b30f2bbcd0d354f900173b4cad6b7d46a767a",
+    "7z-wasm/7zz.wasm": "e16c6997e2eaa89575c0dd1f305074be629c3f4d87246244d37fd19debc8a285",
+    "bzip2-wasm/bzip2-1.0.8/bzip2.mjs": "5fa4249a16c0e3e045a673bb0754d3583ddd50209c0a2ef88a04d4e9e4262d33",
+    "bzip2-wasm/bzip2-1.0.8/bzip2.wasm": "39508deac208c5d06edbeb3e04e9280a227830eb247e867977f0d2046703860a",
+    "cad-viewer-runtime.min.js": "6801a041e3f8404b7bf0c57847381d56627b5b3f316c603dae6fd40d937476ff",
+    "opencascade/opencascade.full.js": "8016d504d881f5f3b9f9431524dc8dadd03088588b828e2d18e096bc5fedd5ba",
+    "opencascade/opencascade.full.wasm": "4b6a74398987eb3ca6bedc7d1b29d6a5af74d0613a9f3bf013a52d7d5d1b5937",
+    "rhino3dm/rhino3dm.js": "7f3b804afda0cafbf456d5729f2980a6011cf90e882b8156c674e78696e2005a",
+    "rhino3dm/rhino3dm.wasm": "18cb4b663cda1167d510e49c7780808a14f8ea3b609bcf751f5b6062e7692df2",
+    "step-file-format.worker.min.js": "b54d2acc3348ed2833a596c3323acbec2cd42a666928c2eb0c89d8fa191a576c",
+    "web-ifc/web-ifc.wasm": "392b547232aa63df84961d9d3d6e2a7a259cd832b888830cab2ee30778bf28a0"
+  }
+}

@@ -1,4 +1,5 @@
 import type { CadRuntime } from "../runtime";
+import { nxTextureChoices, applyNxTextureLayers } from "./nx-textures";
 
 type NxDiagnostic = { code: string; message: string; path?: string };
 
@@ -137,54 +138,8 @@ function displayColors(THREE: any, document: NxDocument, source: NxMesh, meshInd
     }
   }
 
-  if (!rgba) return { base, colors: undefined, opacity: 1 };
-  const colors = new Float32Array(vertexCount * 3);
-  let alphaTotal = 0;
-  for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-    colors.set(rgba.subarray(vertex * 4, vertex * 4 + 3), vertex * 3);
-    alphaTotal += rgba[vertex * 4 + 3];
-  }
-  return { base, colors, opacity: Math.min(1, Math.max(0, alphaTotal / Math.max(vertexCount, 1))) };
-}
-
-function textureChoice(document: NxDocument, source: NxMesh, meshIndex: number, binding: NxShapeBinding) {
-  const groups = new Map<number, Map<string, any>>();
-  for (const candidate of document.jtTextureBindings ?? []) {
-    if (candidate.meshIndex !== meshIndex || candidate.textureType !== 2 || candidate.textureChannel < 0) continue;
-    if (binding.sceneSegmentId && (
-      candidate.sceneSegmentId !== binding.sceneSegmentId
-      || candidate.shapeNodeObjectId !== binding.shapeNodeObjectId
-      || candidate.nodePath.join(",") !== binding.nodePath.join(",")
-    )) continue;
-    const channel = source.textureCoordinates?.find((value) => (
-      value.channel === candidate.textureCoordinateChannel
-      && value.componentCount >= 2
-      && value.values.length / value.componentCount === source.positions.length / 3
-    ));
-    const image = (document.jtTextureImages ?? []).find((value) => (
-      value.objectId === candidate.imageObjectId && value.segmentId === candidate.sceneSegmentId
-    ));
-    const inline = image?.versionData?.at(-1)?.inlineImages?.[0]?.mipmaps?.[0];
-    const resolved = candidate.resolvedAssets?.length === 1 ? candidate.resolvedAssets[0] : undefined;
-    const asset = (document.materialTextures ?? []).find((value) => value.path === resolved?.assetPath);
-    if (!channel || (!inline?.rgba8 && !asset) || asset?.mediaType === "image/tiff") continue;
-    const signature = JSON.stringify([
-      candidate.sceneSegmentId,
-      candidate.imageObjectId,
-      resolved?.assetPath,
-      candidate.textureCoordinateChannel,
-      candidate.sWrapMode,
-      candidate.tWrapMode,
-      candidate.textureTransform,
-    ]);
-    const choices = groups.get(candidate.textureChannel) ?? new Map<string, any>();
-    choices.set(signature, { binding: candidate, channel, inline, asset });
-    groups.set(candidate.textureChannel, choices);
-  }
-  return [...groups.entries()]
-    .sort(([left], [right]) => left - right)
-    .flatMap(([, choices]) => choices.size === 1 ? [...choices.values()] : [])
-    .at(-1);
+  if (!rgba) return { base, colors: undefined, opacity: 1, transparent: false };
+  return { base, colors: rgba, opacity: 1, transparent: rgba.some((value, index) => index % 4 === 3 && value < 0.999) };
 }
 
 async function loadTexture(THREE: any, choice: any, objectUrls: string[], ownedTextures: any[]) {
@@ -208,7 +163,7 @@ async function loadTexture(THREE: any, choice: any, objectUrls: string[], ownedT
     }
   }
   texture.name = choice.asset?.path ?? "Embedded Siemens NX texture";
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = [4, 16, 17].includes(choice.binding.textureType) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   texture.flipY = true;
   texture.wrapS = choice.binding.sWrapMode === 2 ? THREE.RepeatWrapping : choice.binding.sWrapMode === 3 ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
   texture.wrapT = choice.binding.tWrapMode === 2 ? THREE.RepeatWrapping : choice.binding.tWrapMode === 3 ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -265,31 +220,25 @@ export async function createNxThreeGroup(runtime: CadRuntime, document: NxDocume
     const occurrence = (occurrences.get(placement.meshIndex) ?? 0) + 1;
     occurrences.set(placement.meshIndex, occurrence);
     const color = displayColors(THREE, document, source, placement.meshIndex, placement.binding);
-    const choice = textureChoice(document, source, placement.meshIndex, placement.binding);
-    const texture = await loadTexture(THREE, choice, objectUrls, model.userData.nxOwnedTextures);
+    const layers: any[] = [];
+    for (const choice of nxTextureChoices(runtime, document, source, placement.meshIndex, placement.binding)) {
+      const texture = await loadTexture(THREE, choice, objectUrls, model.userData.nxOwnedTextures);
+      if (texture) layers.push({ ...choice, texture });
+    }
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(source.positions, 3));
     geometry.setIndex(new THREE.BufferAttribute(source.indices, 1));
     if (source.normals?.length === source.positions.length) geometry.setAttribute("normal", new THREE.BufferAttribute(source.normals, 3));
     else geometry.computeVertexNormals();
-    if (color.colors) geometry.setAttribute("color", new THREE.BufferAttribute(color.colors, 3));
-    if (choice) {
-      const coordinates = new Float32Array(source.positions.length / 3 * 2);
-      for (let vertex = 0; vertex < source.positions.length / 3; vertex += 1) {
-        coordinates[vertex * 2] = choice.channel.values[vertex * choice.channel.componentCount];
-        coordinates[vertex * 2 + 1] = choice.channel.values[vertex * choice.channel.componentCount + 1];
-      }
-      geometry.setAttribute("uv", new THREE.BufferAttribute(coordinates, 2));
-    }
+    if (color.colors) geometry.setAttribute("color", new THREE.BufferAttribute(color.colors, 4));
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
 
-    const transparent = color.opacity < 0.999 || placement.binding.effectiveBlending === true;
+    const transparent = color.transparent || placement.binding.effectiveBlending === true || layers.some((layer) => layer.inline?.rgba8 ? layer.inline.rgba8.some((value: number, index: number) => index % 4 === 3 && value < 255) : layer.asset?.mediaType === "image/png");
     const material = new THREE.MeshStandardMaterial({
       color: color.colors ? 0xffffff : color.base,
       vertexColors: Boolean(color.colors),
-      map: texture,
       opacity: color.opacity,
       transparent,
       depthWrite: !transparent,
@@ -298,6 +247,7 @@ export async function createNxThreeGroup(runtime: CadRuntime, document: NxDocume
       side: THREE.FrontSide,
     });
     material.name = "Siemens NX display material";
+    applyNxTextureLayers(THREE, geometry, material, layers);
 
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = source.name || `NX body ${placement.meshIndex + 1}`;
@@ -315,7 +265,8 @@ export async function createNxThreeGroup(runtime: CadRuntime, document: NxDocume
       lod: placement.binding.shapeLod ?? placement.binding.rangeLodChildIndex,
       scenePath: placement.binding.nodePath,
       transformed: placement.binding.worldTransform?.some((value, index) => value !== IDENTITY_TRANSFORM[index]) ?? false,
-      textured: Boolean(texture),
+      textured: layers.length > 0,
+      textureLayers: layers.length,
     };
     model.add(mesh);
   }

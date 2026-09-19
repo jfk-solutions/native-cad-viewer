@@ -7,6 +7,7 @@ type CreoScene = {
   meshes: CreoMesh[];
   materials: CreoMaterial[];
   lineSets: CreoLineSet[];
+  views?: readonly { name: string; current: boolean; orientation: readonly number[] }[];
 };
 
 type CreoNode = {
@@ -27,6 +28,9 @@ type CreoMesh = {
   colors?: Float32Array;
   materialIndex?: number;
   sourceSection?: string;
+  sourceElementId?: number;
+  sourceSegmentReferenceId?: number;
+  sourcePrimitiveId?: number;
 };
 
 type CreoMaterial = {
@@ -35,6 +39,13 @@ type CreoMaterial = {
   metallic?: number;
   roughness?: number;
   doubleSided?: boolean;
+  ambientColor?: readonly number[];
+  ambientIntensity?: number;
+  diffuseColor?: readonly number[];
+  diffuseIntensity?: number;
+  highlightColor?: readonly number[];
+  highlightIntensity?: number;
+  shininess?: number;
 };
 
 type CreoLineSet = {
@@ -63,15 +74,25 @@ export async function createCreoThreeGroup(runtime: CadRuntime, scene: CreoScene
   const { THREE } = runtime;
   const materials = scene.materials.map((source, index) => {
     const color = source.color ?? [1, 1, 1, 1];
-    const material = new THREE.MeshStandardMaterial({
+    const material = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(color[0], color[1], color[2]),
       opacity: color[3],
       transparent: color[3] < 1,
       metalness: source.metallic ?? 0.08,
       roughness: source.roughness ?? 0.58,
       side: source.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+      specularColor: source.highlightColor ? new THREE.Color(...source.highlightColor.slice(0, 3)) : new THREE.Color(1, 1, 1),
+      specularIntensity: source.highlightIntensity ?? 1,
     });
     material.name = source.name ?? `Creo material ${index + 1}`;
+    // Preserve native response coefficients without baking highlights into RGB.
+    if (source.diffuseIntensity !== undefined) material.color.multiplyScalar(source.diffuseIntensity);
+    if (source.ambientColor && source.ambientIntensity !== undefined) {
+      material.emissive.setRGB(...source.ambientColor.slice(0, 3));
+      material.emissiveIntensity = source.ambientIntensity * 0.18;
+    }
+    material.userData.creoAppearance = source;
+    if (source.roughness === undefined && source.shininess !== undefined) material.roughness = Math.sqrt(2 / (2 + 2 + 126 * source.shininess));
     return material;
   });
   const fallbackMaterials = new Map<number, any>();
@@ -135,6 +156,9 @@ export async function createCreoThreeGroup(runtime: CadRuntime, scene: CreoScene
         name: mesh.name,
         sourcePath: node.sourcePath ?? sourcePath,
         sourceSection: source.sourceSection,
+        sourceElementId: source.sourceElementId,
+        sourceSegmentReferenceId: source.sourceSegmentReferenceId,
+        sourcePrimitiveId: source.sourcePrimitiveId,
         triangles: source.indices.length / 3,
       };
       group.add(mesh);
@@ -167,6 +191,8 @@ export async function createCreoThreeGroup(runtime: CadRuntime, scene: CreoScene
     meshes: scene.meshes.length,
     triangles: scene.meshes.reduce((total, mesh) => total + mesh.indices.length / 3, 0),
     references: document.references,
+    unresolvedOccurrences: document.unresolvedOccurrences ?? [],
+    savedViews: scene.views ?? [],
     sections: document.sections?.length ?? 0,
     diagnostics: document.diagnostics?.map((item: any) => `${item.code}: ${item.message}`) ?? [],
   };
@@ -178,6 +204,16 @@ export async function createCreoThreeGroup(runtime: CadRuntime, scene: CreoScene
   else if (scene.upAxis === "x") geometryRoot.rotation.z = Math.PI / 2;
   for (const node of scene.nodes) geometryRoot.add(buildNode(node));
   model.add(geometryRoot);
+  const savedView = scene.views?.find((view) => view.current);
+  if (savedView?.orientation.length === 16 && savedView.orientation.every(Number.isFinite)) {
+    const inverseView = new THREE.Matrix4().fromArray(savedView.orientation).invert();
+    geometryRoot.updateMatrix();
+    const toWorld = geometryRoot.matrix.clone().multiply(inverseView);
+    model.userData.creoCamera = {
+      direction: new THREE.Vector3(0, 0, 1).transformDirection(toWorld),
+      up: new THREE.Vector3(0, 1, 0).transformDirection(toWorld),
+    };
+  }
 
   const objectUrls: string[] = [];
   const hasGeometry = scene.meshes.some((mesh) => mesh.indices.length) || scene.lineSets.some((lines) => lines.positions.length);

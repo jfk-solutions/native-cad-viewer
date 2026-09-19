@@ -22,14 +22,14 @@ The browser runtime and application build also include the following third-party
 
 | Package | Version | License |
 | --- | ---: | --- |
-| `@node-projects/acad-ts` | 3.0.2 | MIT |
+| `@node-projects/acad-ts` | 3.2.0 | MIT |
 | `@jfk-solutions/demo3d-file-format` | 1.8.0 | MIT |
-| `three` | 0.185.1 | MIT |
+| `three` | 0.186.0 | MIT |
 | `earcut` | 3.2.3 | ISC |
 | `fzstd` | 0.1.1 | MIT |
 | `@digitaldefiance/bzip2-wasm` | 1.1.1 | bzip2 1.0.6 license |
 | `opencascade.js` | 2.0.0-beta.b5ff984 | LGPL-2.1-only |
-| `rhino3dm` | 8.17.0 | MIT |
+| `rhino3dm` | 8.35.0 | MIT |
 | `web-ifc` | 0.0.77 | MPL-2.0 |
 | `fflate` | 0.8.3 | MIT |
 | `7z-wasm` / 7-Zip | 1.2.0 / 24.09 | GNU LGPL 2.1 or later + unRAR restriction |

@@ -13,6 +13,10 @@ type SolidEdgeDocument = {
   partsLiteData?: {
     savedViews: readonly unknown[];
     featureTable?: { features: readonly unknown[] };
+    featureBoundsRecords?: readonly unknown[];
+    sketchBoundsRecords?: readonly unknown[];
+    referencePlanes?: readonly unknown[];
+    coordinateSystems?: readonly unknown[];
   };
   sheetMetal?: {
     thickness?: number;
@@ -55,6 +59,10 @@ export async function createSolidEdgeThreeGroup(
     assemblyIotRecords: iotStreams.reduce((total, stream) => total + stream.records.length, 0),
     savedViews: document.partsLiteData?.savedViews.length ?? 0,
     features: document.partsLiteData?.featureTable?.features.length ?? 0,
+    featureBounds: document.partsLiteData?.featureBoundsRecords?.length ?? 0,
+    sketchBounds: document.partsLiteData?.sketchBoundsRecords?.length ?? 0,
+    referencePlanes: document.partsLiteData?.referencePlanes?.length ?? 0,
+    coordinateSystems: document.partsLiteData?.coordinateSystems?.length ?? 0,
     pmiDimensions: document.pmi?.designDimensions.length ?? 0,
     sheetThickness: document.sheetMetal?.thickness,
     bendRadius: document.sheetMetal?.bendRadius,

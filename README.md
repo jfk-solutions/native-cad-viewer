@@ -15,7 +15,7 @@ See the [complete model format support matrix](./FORMAT_SUPPORT.md) for all acce
 | `.idw` | Inventor drawings and drawing display geometry |
 | `.ipn` | Inventor presentations |
 | `.ide` | Inventor iFeature documents |
-| `.prt` | PTC Creo parts with persisted display strips or saved-preview fallback, and Siemens NX parts, assemblies and drawings with embedded JT 9.x scene geometry, highest-detail LOD selection, transforms, colors, materials, textures and metadata; each native reader validates the file contents before claiming the shared extension |
+| `.prt` | PTC Creo parts with native analytic tessellation, persisted display strips or saved-preview fallback, and Siemens NX parts, assemblies and drawings with embedded JT 9.x scene geometry, highest-detail LOD selection, transforms, colors, materials, textures and metadata; each native reader validates the file contents before claiming the shared extension |
 | `.par`, `.psm` | Solid Edge parts and sheet-metal parts with native display-cache tessellation, styles and face opacity, properties, saved views, feature descriptors, model bounds and Parasolid payload metadata |
 | `.asm` | Solid Edge or Creo assemblies; native CFB/PSB signatures select the reader, with Solid Edge occurrence transforms, references, saved configurations and native child appearances resolved from the workspace |
 | `.dft` | Solid Edge draft documents with saved display geometry where present and explicit diagnostics otherwise |
@@ -63,11 +63,11 @@ For assemblies, package the IAM, Solid Edge ASM/PAR/PSM, Creo ASM/PRT, NX PRT, C
 
 **Open folder** works for every supported CAD format, including Inventor workspaces and extracted EPLAN projects. Chromium browsers use the native File System Access directory picker when available; other browsers fall back to a directory-enabled file input. Files are still read locally and are not uploaded.
 
-Creo support reads native Creo Parametric and legacy Pro/ENGINEER `#UGC:2` PSB files through the browser-first `creo-file-format` reader. Complete persisted display strips render as 3D meshes; when those are unavailable, the explicit saved preview is shown and parser diagnostics explain the missing analytic geometry. The reader's byte-level `isCreoFile` check claims native Creo content before routing, so shared `.prt` and `.asm` extensions are never treated as proof of format.
+Creo support reads native Creo Parametric and legacy Pro/ENGINEER `#UGC:2` PSB files through the browser-first `creo-file-format` reader. Native analytic tessellation and complete persisted display strips render as 3D meshes; assemblies compose resolved children with native transforms and unit conversion, and current saved views and appearance coefficients are preserved; when those are unavailable, the explicit saved preview is shown and parser diagnostics explain the missing analytic geometry. The reader's byte-level `isCreoFile` check claims native Creo content before routing, so shared `.prt` and `.asm` extensions are never treated as proof of format.
 
 Solid Edge support reads native Compound File Binary `.par`, `.psm`, `.asm` and `.dft` documents through the browser-first `solidedge-file-format` reader. Ambiguous extensions are routed only after the library's byte-level `isSolidEdgeFile` check identifies native Solid Edge evidence. The current workspace API resolves assembly references, exact saved occurrence transforms and saved assembly configurations; applies native document, record-level and transparent face styles; and exposes properties, saved views, feature descriptors, sheet-metal parameters, PMI inventories, cache records, persistent IDs and parser diagnostics. Native triangle selections retain their display-record and persistent-ID provenance. Exact Parasolid B-Rep and DFT sheet graphics are not yet decoded; documents without a supported saved display mesh report that limitation instead of substituting invented geometry.
 
-Siemens NX support reads modern SPLM and legacy Compound File Binary PRT containers and decodes embedded JT 9.x display scenes locally. The reader's byte-level `isNxFile` check validates the native NX part stream before the viewer routes a `.prt`, avoiding collisions with Creo and unrelated formats that use the same extension. The viewer selects the highest-detail Range LOD alternative, preserves repeated scene paths and geometric transforms, and applies JT vertex colors, materials, native face colors and browser-decodable base textures. Part attributes, physical properties, arrangements, previews and detailed diagnostics are exposed as metadata. Reference-only assemblies resolve against sibling PRT files; until native NX assembly occurrence transforms are decoded, those components use the reader's explicitly diagnosed surrogate layout. JT 10.x and exact Parasolid B-Rep are not currently supported.
+Siemens NX support reads modern SPLM and legacy Compound File Binary PRT containers and decodes embedded JT 9.x display scenes locally. The reader's byte-level `isNxFile` check validates the native NX part stream before the viewer routes a `.prt`, avoiding collisions with Creo and unrelated formats that use the same extension. The viewer selects the highest-detail Range LOD alternative, preserves repeated scene paths and geometric transforms, and applies JT vertex colors, materials, native face colors and up to eight browser-decodable JT texture layers, including pre/post-lit images, gloss, tangent/world normal maps, bump maps and spherical environments. Explicit, object-linear, eye-linear, spherical and normal-generated coordinates retain per-layer transforms, wrap/filter settings and blend modes. Vertex alpha is preserved. Part attributes, physical properties, arrangements, previews and detailed diagnostics are exposed as metadata. Reference-only assemblies resolve against sibling PRT files; until native NX assembly occurrence transforms are decoded, those components use the reader's explicitly diagnosed surrogate layout. JT 10.x and exact Parasolid B-Rep are not currently supported.
 
 Fusion F3D and F3Z files are decoded by the browser-first `fusion-file-format` reader. The viewer renders validated planar, cylindrical, conical, toroidal and trimmed NURBS faces from native ShapeManager payloads. Unsupported faces are reported in diagnostics and are not replaced with invented geometry; F3Z and generic ZIP snapshots expose each nested F3D document as a selectable root.
 
@@ -122,6 +122,7 @@ C:\Data\Git\JFK-Solutions\creo-file-format
 C:\Data\Git\JFK-Solutions\solidedge-file-format
 C:\Data\Git\JFK-Solutions\simaticnx-file-format
 C:\Data\Git\JFK-Solutions\catia-file-format
+C:\Data\Git\JFK-Solutions\fusion-file-format
 C:\Data\Git\JFK-Solutions\solidworks-file-format
 ```
 
@@ -152,6 +153,10 @@ cd C:/Data/Git/JFK-Solutions/catia-file-format
 npm install
 npm run build
 
+cd C:/Data/Git/JFK-Solutions/fusion-file-format
+npm install
+npm run build
+
 cd C:/Data/Git/JFK-Solutions/solidworks-file-format
 npm install
 npm run build
@@ -162,7 +167,9 @@ npm run bundle:vendor
 npm run build
 ```
 
-`scripts/runtime-entry.mjs` combines Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA and SolidWorks parsing, their viewer adapters, the npm-hosted `@node-projects/acad-ts` package, Three.js, OrbitControls, model loaders and exporters. `scripts/build-vendor.mjs` creates the minified runtime and dedicated minified STEP worker, copies their license notices and the BZip2, OpenCascade, Rhino and IFC browser assets, and updates `src/runtime-version.ts` with their combined content hash. The unpublished STEP, Solid Edge, Creo, Siemens NX, Fusion and CATIA libraries are compiled directly from sibling repositories into committed minified assets, so production builds remain standalone. OpenCascade, Rhino, IFC and FCStd archive code remain format-triggered rather than entering the initial application payload. Commit the generated runtime, STEP worker, decoder directories and version file whenever their source packages change; the hash prevents browsers and GitHub Pages from reusing older CAD code.
+`scripts/runtime-entry.mjs` combines Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA and SolidWorks parsing, their viewer adapters, the npm-hosted `@node-projects/acad-ts` package, Three.js, OrbitControls, model loaders and exporters. `scripts/build-vendor.mjs` creates the minified runtime and dedicated minified STEP worker, copies their license notices and the BZip2, OpenCascade, Rhino and IFC browser assets, and updates `src/runtime-version.ts` with a hash covering bundled JavaScript and lazy WASM assets. `public/vendor/manifest.json` records native library revisions, installed format-package versions and asset checksums. The unpublished STEP, Solid Edge, Creo, Siemens NX, Fusion and CATIA libraries are compiled directly from sibling repositories into committed minified assets, so production builds remain standalone. OpenCascade, Rhino, IFC and FCStd archive code remain format-triggered rather than entering the initial application payload. Commit the generated runtime, STEP worker, decoder directories and version file whenever their source packages change; the hash prevents browsers and GitHub Pages from reusing older CAD code.
+
+See [the dependency update audit](./FORMAT_LIBRARY_UPDATES.md) for reviewed capabilities, compatibility decisions and remaining limits. Run `npm run test:formats` for adapter regressions and `npm run test:browser` for WebGL shader and Rhino worker/WASM smoke tests (Edge on Windows; install Playwright Chromium on other platforms, or set `PLAYWRIGHT_CHANNEL`).
 
 ## GitHub Pages
 
