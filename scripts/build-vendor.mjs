@@ -52,6 +52,14 @@ await build({
   legalComments: "eof",
   external: ["node:module", "node:fs/promises", "opencascade.js", "opencascade.js/*"],
   loader: { ".wasm": "dataurl" },
+  plugins: [{
+    name: "shared-three-runtime",
+    setup(build) {
+      build.onResolve({ filter: /^three(?:\/.*)?$/ }, (args) => ({
+        path: fileURLToPath(import.meta.resolve(args.path)),
+      }));
+    },
+  }],
 });
 
 // STEP parsing and tessellation run in a dedicated worker so large files do
