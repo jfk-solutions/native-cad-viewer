@@ -1,5 +1,6 @@
 import type { CadRuntime } from "../runtime";
 import { CAD_RUNTIME_VERSION } from "../runtime-version";
+import { applyStepClipping, type StepClipping } from "./step-clipping";
 
 type CadLoadProgress = (status: string, progress: number) => void;
 type OcctFormat = "iges" | "brep";
@@ -77,6 +78,7 @@ type StepRenderView = {
   sideClipping: boolean;
   hiddenLineSurfaceRemoval?: boolean;
   backgroundColor?: readonly [number, number, number];
+  clipping?: StepClipping;
   sourceEntityId: number;
   sourceRepresentationIds: readonly number[];
   meshIndices: readonly number[];
@@ -523,6 +525,7 @@ function createStepModel(runtime: CadRuntime, scene: StepRenderScene, fileName: 
     pointSets.forEach((object, index) => { object.visible = visiblePointSets.has(index); });
     texts.forEach((object, index) => { object.visible = visibleTexts.has(index); });
     model.userData.stepDefaultView = defaultView;
+    if (defaultView.clipping) applyStepClipping(THREE, model, defaultView.clipping);
   }
 
   // step-file-format returns millimetres in the STEP model's conventional
