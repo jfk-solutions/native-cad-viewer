@@ -24,7 +24,8 @@ export function applyStepClipping(THREE: any, model: any, clipping: StepClipping
   const worldToModel = new THREE.Matrix4();
   const materials = new Set<any>();
   model.traverse((object: any) => {
-    if (!object.material) return;
+    // Generated caps already follow the complete Boolean section boundary.
+    if (!object.material || object.userData?.stepSectionCap) return;
     const beforeRender = object.onBeforeRender;
     object.onBeforeRender = function (...args: any[]) {
       worldToModel.copy(model.matrixWorld).invert();

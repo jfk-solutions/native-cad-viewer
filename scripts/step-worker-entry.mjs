@@ -3,6 +3,7 @@
 // then emits the same transferable render scene as the package Worker.
 import {
   StepInputCatalog,
+  generateStepSectionCaps,
   parseStepStream,
   resolveStepExternalReferences,
   tessellateStep,
@@ -10,8 +11,23 @@ import {
 import { installStepWorker, stepSceneTransferables } from "../../step-file-format/dist/worker.js";
 
 const scope = globalThis;
-installStepWorker(scope);
-const handlePackageRequest = scope.onmessage;
+function postWithSectionCaps(message, transfer = []) {
+  if (message.type !== "complete") { scope.postMessage(message, transfer); return; }
+  const scene = message.scene, view = scene.views.find(view => view.isDefault);
+  const sectionCaps = [];
+  if (view?.clipping) for (const meshIndex of view.meshIndices) {
+    const mesh = scene.meshes[meshIndex];
+    if (!mesh) continue;
+    for (const cap of generateStepSectionCaps([mesh], view.clipping)) {
+      sectionCaps.push({ meshIndex, mesh: cap });
+      transfer.push(cap.positions.buffer, cap.normals.buffer, cap.indices.buffer);
+    }
+  }
+  scope.postMessage({ ...message, scene: { ...scene, sectionCaps } }, [...new Set(transfer)]);
+}
+const packageScope = { onmessage: null, postMessage: postWithSectionCaps };
+installStepWorker(packageScope);
+const handlePackageRequest = packageScope.onmessage;
 
 scope.onmessage = (event) => {
   const request = event.data;
@@ -74,7 +90,7 @@ scope.onmessage = (event) => {
           ],
         }
         : scene;
-      scope.postMessage({ type: "complete", scene: result }, stepSceneTransferables(result));
+      postWithSectionCaps({ type: "complete", scene: result }, stepSceneTransferables(result));
     } catch (error) {
       const failure = error instanceof Error ? error : new Error(String(error));
       scope.postMessage({ type: "error", name: failure.name, message: failure.message, ...(failure.stack ? { stack: failure.stack } : {}) });

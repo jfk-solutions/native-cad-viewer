@@ -104,6 +104,7 @@ type StepRenderScene = {
   unit: "millimeter";
   sourceUnitScaleToMillimeter: number;
   meshes: readonly StepRenderMesh[];
+  sectionCaps?: readonly { meshIndex: number; mesh: StepRenderMesh }[];
   polylines: readonly StepRenderPolyline[];
   pointSets: readonly StepRenderPointSet[];
   texts: readonly StepRenderText[];
@@ -357,6 +358,21 @@ function createStepModel(runtime: CadRuntime, scene: StepRenderScene, fileName: 
   });
 
   const lineMaterials = new Map<string, any>();
+  for (const { meshIndex, mesh: source } of scene.sectionCaps ?? []) {
+    const parent = meshes[meshIndex];
+    if (!parent) continue;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(source.positions, 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(source.normals, 3));
+    geometry.setIndex(new THREE.BufferAttribute(source.indices, 1));
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const cap = new THREE.Mesh(geometry, surfaceMaterial(source.color, source.material, THREE.DoubleSide));
+    cap.name = source.name || "Section cap";
+    cap.userData.stepSectionCap = true;
+    cap.userData.inventor = { kind: "STEP section cap", sourcePath: fileName, triangles: source.indices.length / 3 };
+    parent.add(cap);
+  }
   const polylines = scene.polylines.map((source) => {
     const geometry = new THREE.BufferGeometry();
     const dashed = Boolean(source.pattern?.length);

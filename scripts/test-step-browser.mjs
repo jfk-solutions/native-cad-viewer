@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { zipSync } from "fflate";
 import { createServer } from "vite";
-import { checkStepClippingPixels } from "./step-clipping-probe.mjs";
+import { checkStepClippingPixels, checkStepSectionCaps } from "./step-clipping-probe.mjs";
 
 const fixturePath = process.env.STEP_VIEW_FIXTURE ?? "../step-file-format/test/fixtures/saved-presentation-views.step";
 const source = await readFile(fixturePath);
@@ -29,12 +29,20 @@ try {
     await page.route("**/*", route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
     await page.goto(origin);
     await checkStepClippingPixels(page);
+    await checkStepSectionCaps(page, input);
     await page.locator('.drop-zone input[type="file"]').first().setInputFiles(input);
     await page.locator(".viewport-status").filter({ hasText: "Local session" }).waitFor({ timeout: 60000 });
     assert.equal(await page.locator(".loading-card.error").count(), 0);
     assert.deepEqual(errors, []);
     const screenshot = join(tmpdir(), `step-viewer-${input.name.endsWith("zip") ? "zip" : "direct"}.png`);
     await page.screenshot({ path: screenshot });
+    const viewport = await page.getByLabel("3D model viewport", { exact: true }).boundingBox();
+    await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(viewport.x + viewport.width / 2 + 260, viewport.y + viewport.height / 2 + 80, { steps: 20 });
+    await page.mouse.up();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.screenshot({ path: screenshot.replace(".png", "-section.png") });
     console.log(`STEP UI load passed: ${input.name}; screenshot ${screenshot}`);
     await page.close();
   }

@@ -1,5 +1,31 @@
 import assert from "node:assert/strict";
 
+export async function checkStepSectionCaps(page, input) {
+  const result = await page.evaluate(({ name, bytes }) => new Promise((resolve, reject) => {
+    const worker = new Worker("/vendor/step-file-format.worker.min.js", { type: "module" });
+    const timeout = setTimeout(() => { worker.terminate(); reject(new Error("Section-cap worker timed out")); }, 30000);
+    const finish = callback => { clearTimeout(timeout); worker.terminate(); callback(); };
+    worker.onerror = event => finish(() => reject(new Error(event.message)));
+    worker.onmessage = ({ data }) => {
+      if (data.type === "error") finish(() => reject(new Error(data.message)));
+      if (data.type !== "complete") return;
+      const scene = data.scene, view = scene.views.find(view => view.isDefault);
+      finish(() => resolve({
+        count: scene.sectionCaps.length,
+        valid: scene.sectionCaps.every(({ meshIndex, mesh }) => view.meshIndices.includes(meshIndex)
+          && mesh.positions.length > 0 && mesh.normals.length === mesh.positions.length
+          && mesh.indices.length > 0 && mesh.indices.length % 3 === 0),
+      }));
+    };
+    const buffer = new Uint8Array(bytes).buffer;
+    if (name.endsWith(".zip")) {
+      worker.postMessage({ type: "catalog", inputs: [{ file: new File([buffer], name) }], selectedContainerName: name, selectedPath: "models/saved-views.step", selectedName: "saved-views.step", tessellation: { subdivisionDepth: 0 } });
+    } else worker.postMessage({ type: "load", bytes: buffer, tessellation: { subdivisionDepth: 0 } }, [buffer]);
+  }), { name: input.name, bytes: [...input.buffer] });
+  assert.ok(result.count > 0, "default section must contain caps");
+  assert.equal(result.valid, true, "caps must retain valid geometry and source visibility membership");
+}
+
 export async function checkStepClippingPixels(page) {
   const results = await page.evaluate(async () => {
     const { THREE: T } = await import("/vendor/cad-viewer-runtime.min.js");
