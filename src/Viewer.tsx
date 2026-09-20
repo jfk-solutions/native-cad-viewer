@@ -31,7 +31,7 @@ import { disposeDemo3DModel, loadDemo3DFile } from "./formats/demo3d";
 import { loadCadRuntime, type CadRuntime } from "./runtime";
 import { ACCEPTED_FILE_TYPES, fileExtension, isDirectModelFile, isResourceFile } from "./formats";
 import { loadOcctModel } from "./formats/step";
-import { fittedStepViewHeight } from "./formats/step-view";
+import { fittedStepViewHeight, stepViewDepthRange } from "./formats/step-view";
 import { createCatiaThreeGroup, disposeCatiaThreeGroup } from "./formats/catia";
 import { createFusionThreeFaceHighlight, createFusionThreeGroup, disposeFusionThreeGroup, resolveFusionThreeFaceHit } from "./formats/fusion";
 import { createNxThreeGroup, disposeNxThreeGroup } from "./formats/nx";
@@ -1067,6 +1067,9 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           next.position.copy(position);
           next.up.copy(up);
           next.zoom = 1;
+          const depth = stepViewDepthRange(view, scale, next.near, next.far, view.projection !== "parallel");
+          next.near = depth.near;
+          next.far = depth.far;
           const rect = canvas.getBoundingClientRect();
           const aspect = Math.max(rect.width, 1) / Math.max(rect.height, 1);
           const windowHeight = fittedStepViewHeight(view.viewWindowWidth, view.viewWindowHeight, aspect);
