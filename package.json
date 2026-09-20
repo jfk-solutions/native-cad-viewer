@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "bundle:vendor": "node scripts/build-vendor.mjs",
-    "test:formats": "node scripts/test-format-adapters.mjs",
+    "test:formats": "node scripts/test-format-adapters.mjs && node scripts/test-step-view.mjs",
     "test:browser": "node scripts/test-format-browser.mjs"
   },
   "dependencies": {

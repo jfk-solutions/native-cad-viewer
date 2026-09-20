@@ -31,6 +31,7 @@ import { disposeDemo3DModel, loadDemo3DFile } from "./formats/demo3d";
 import { loadCadRuntime, type CadRuntime } from "./runtime";
 import { ACCEPTED_FILE_TYPES, fileExtension, isDirectModelFile, isResourceFile } from "./formats";
 import { loadOcctModel } from "./formats/step";
+import { fittedStepViewHeight } from "./formats/step-view";
 import { createCatiaThreeGroup, disposeCatiaThreeGroup } from "./formats/catia";
 import { createFusionThreeFaceHighlight, createFusionThreeGroup, disposeFusionThreeGroup, resolveFusionThreeFaceHit } from "./formats/fusion";
 import { createNxThreeGroup, disposeNxThreeGroup } from "./formats/nx";
@@ -1065,17 +1066,21 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           const next = view.projection === "parallel" ? linear : perspective;
           next.position.copy(position);
           next.up.copy(up);
+          next.zoom = 1;
+          const rect = canvas.getBoundingClientRect();
+          const aspect = Math.max(rect.width, 1) / Math.max(rect.height, 1);
+          const windowHeight = fittedStepViewHeight(view.viewWindowWidth, view.viewWindowHeight, aspect);
           if (view.projection === "parallel") {
-            engine.orthoHeight = Math.max(view.viewWindowHeight * scale, 1e-9);
-            const rect = canvas.getBoundingClientRect();
-            linear.left = -engine.orthoHeight * rect.width / Math.max(rect.height, 1) / 2;
+            engine.orthoHeight = windowHeight * scale;
+            linear.left = -engine.orthoHeight * aspect / 2;
             linear.right = -linear.left;
             linear.top = engine.orthoHeight / 2;
             linear.bottom = -linear.top;
             linear.updateProjectionMatrix();
             setViewMode("linear");
           } else {
-            perspective.fov = THREE.MathUtils.radToDeg(2 * Math.atan(view.viewWindowHeight / Math.max(2 * view.viewPlaneDistance, 1e-12)));
+            perspective.aspect = aspect;
+            perspective.fov = THREE.MathUtils.radToDeg(2 * Math.atan(windowHeight / Math.max(2 * Math.abs(view.viewPlaneDistance), 1e-12)));
             perspective.updateProjectionMatrix();
             setViewMode("perspective");
           }
