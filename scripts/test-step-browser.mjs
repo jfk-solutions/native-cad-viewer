@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { zipSync } from "fflate";
 import { createServer } from "vite";
-import { checkStepClippingPixels, checkStepSectionCaps } from "./step-clipping-probe.mjs";
+import { checkStepClippingPixels, checkStepSectionCaps, checkRenderedStepCaps } from "./step-clipping-probe.mjs";
 
 const fixturePath = process.env.STEP_VIEW_FIXTURE ?? "../step-file-format/test/fixtures/saved-presentation-views.step";
 const source = await readFile(fixturePath);
@@ -30,6 +30,7 @@ try {
     await page.goto(origin);
     await checkStepClippingPixels(page);
     await checkStepSectionCaps(page, input);
+    if (input.name.endsWith(".step")) await checkRenderedStepCaps(page, source);
     await page.locator('.drop-zone input[type="file"]').first().setInputFiles(input);
     await page.locator(".viewport-status").filter({ hasText: "Local session" }).waitFor({ timeout: 60000 });
     assert.equal(await page.locator(".loading-card.error").count(), 0);

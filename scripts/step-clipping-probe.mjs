@@ -1,5 +1,53 @@
 import assert from "node:assert/strict";
 
+export async function checkRenderedStepCaps(page, bytes) {
+  const result = await page.evaluate(async bytes => {
+    const runtime = await import("/vendor/cad-viewer-runtime.min.js");
+    const { loadOcctModel } = await import("/src/formats/step.ts");
+    const T = runtime.THREE;
+    const { model } = await loadOcctModel(runtime, new File([new Uint8Array(bytes)], "caps.step"), new T.LoadingManager());
+    const renderer = new T.WebGLRenderer(), target = new T.WebGLRenderTarget(128, 128);
+    renderer.setSize(128, 128);
+    renderer.setClearColor(0x000000, 1);
+    renderer.setRenderTarget(target);
+    const scene = new T.Scene();
+    scene.add(model, new T.AmbientLight(0xffffff, 1));
+    const camera = new T.PerspectiveCamera(40, 1, 0.001, 1);
+    camera.position.set(-0.05, 0.035, 0.04);
+    camera.lookAt(0.01, 0.01, -0.01);
+    const pixels = new Uint8Array(128 * 128 * 4);
+    const orangePixels = () => {
+      renderer.render(scene, camera);
+      renderer.readRenderTargetPixels(target, 0, 0, 128, 128, pixels);
+      let count = 0;
+      for (let offset = 0; offset < pixels.length; offset += 4) {
+        const [r, g, b] = pixels.subarray(offset, offset + 3);
+        if (r > 40 && r > g * 1.2 && g > b * 1.2) count++;
+      }
+      return count;
+    };
+    try {
+      const visible = orangePixels();
+      let caps = 0;
+      model.traverse(object => {
+        if (object.userData.stepSectionCap) { caps++; object.parent.visible = false; }
+      });
+      return { visible, hidden: orangePixels(), caps };
+    } finally {
+      model.traverse(object => {
+        object.geometry?.dispose();
+        for (const material of Array.isArray(object.material) ? object.material : object.material ? [object.material] : []) {
+          material.map?.dispose(); material.dispose();
+        }
+      });
+      target.dispose(); renderer.dispose();
+    }
+  }, [...bytes]);
+  assert.ok(result.caps > 0);
+  assert.ok(result.visible > 50, `section caps must draw orange pixels, got ${result.visible}`);
+  assert.equal(result.hidden, 0, "hiding a source part must also hide its caps");
+}
+
 export async function checkStepSectionCaps(page, input) {
   const result = await page.evaluate(({ name, bytes }) => new Promise((resolve, reject) => {
     const worker = new Worker("/vendor/step-file-format.worker.min.js", { type: "module" });
