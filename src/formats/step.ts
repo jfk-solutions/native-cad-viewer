@@ -1,6 +1,7 @@
 import type { CadRuntime } from "../runtime";
 import { CAD_RUNTIME_VERSION } from "../runtime-version";
 import { applyStepClipping, type StepClipping } from "./step-clipping";
+import type { StepLight } from "./step-lighting";
 
 type CadLoadProgress = (status: string, progress: number) => void;
 type OcctFormat = "iges" | "brep";
@@ -79,6 +80,7 @@ export type StepRenderView = {
   hiddenLineSurfaceRemoval?: boolean;
   backgroundColor?: readonly [number, number, number];
   clipping?: StepClipping;
+  lights?: readonly StepLight[];
   sourceEntityId: number;
   sourceRepresentationIds: readonly number[];
   meshIndices: readonly number[];

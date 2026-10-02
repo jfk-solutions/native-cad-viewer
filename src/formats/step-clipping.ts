@@ -8,6 +8,7 @@ export type StepClipping = {
 };
 
 const clippingCleanup = new WeakMap<object, () => void>();
+const clippingUniforms = new WeakMap<object, { planes: any[]; worldToModel: any }>();
 
 /** Replace STEP clipping without stacking shader or render callbacks. */
 export function applyStepClipping(THREE: any, model: any, clipping?: StepClipping): void {
@@ -15,7 +16,13 @@ export function applyStepClipping(THREE: any, model: any, clipping?: StepClippin
   clippingCleanup.delete(model);
   if (!clipping) return;
   const restore: Array<() => void> = [];
-  const planes: any[] = [];
+  let uniforms = clippingUniforms.get(model);
+  if (!uniforms) {
+    uniforms = { planes: [], worldToModel: new THREE.Matrix4() };
+    clippingUniforms.set(model, uniforms);
+  }
+  const { planes, worldToModel } = uniforms;
+  planes.length = 0;
   const expression = (node: StepClipping): string => {
     if (node.kind === "plane") {
       const index = planes.length;
@@ -27,7 +34,6 @@ export function applyStepClipping(THREE: any, model: any, clipping?: StepClippin
     return `(${node.children.map(expression).join(node.kind === "intersection" ? " && " : " || ")})`;
   };
   const retained = expression(clipping);
-  const worldToModel = new THREE.Matrix4();
   const materials = new Set<any>();
   model.traverse((object: any) => {
     // Generated caps already follow the complete Boolean section boundary.

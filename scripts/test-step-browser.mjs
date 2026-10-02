@@ -7,6 +7,7 @@ import { zipSync } from "fflate";
 import { createServer } from "vite";
 import { checkStepClippingPixels, checkStepSectionCaps, checkRenderedStepCaps } from "./step-clipping-probe.mjs";
 import { checkStepViewSelection, checkNonDefaultSectionCaps } from "./step-view-selection-probe.mjs";
+import { checkStepLighting } from "./step-lighting-probe.mjs";
 
 const fixturePath = process.env.STEP_VIEW_FIXTURE ?? "../step-file-format/test/fixtures/saved-presentation-views.step";
 const source = await readFile(fixturePath);
@@ -30,6 +31,7 @@ try {
     await page.route("**/*", route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
     await page.goto(origin);
     await checkStepClippingPixels(page);
+    if (input.name.endsWith(".step")) await checkStepLighting(page);
     await checkStepSectionCaps(page, input);
     if (input.name.endsWith(".step")) {
       await checkRenderedStepCaps(page, source);

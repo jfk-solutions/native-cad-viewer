@@ -33,6 +33,7 @@ import { ACCEPTED_FILE_TYPES, fileExtension, isDirectModelFile, isResourceFile }
 import { loadOcctModel, selectStepView, toggleStepVisibility, type StepRenderView } from "./formats/step";
 import "./step-views.css";
 import { fittedStepViewHeight, stepViewDepthRange } from "./formats/step-view";
+import { createStepLighting } from "./formats/step-lighting";
 import { createCatiaThreeGroup, disposeCatiaThreeGroup } from "./formats/catia";
 import { createFusionThreeFaceHighlight, createFusionThreeGroup, disposeFusionThreeGroup, resolveFusionThreeFaceHit } from "./formats/fusion";
 import { createNxThreeGroup, disposeNxThreeGroup } from "./formats/nx";
@@ -828,6 +829,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         const rim = new THREE.DirectionalLight(0xa7d5d0, 1.25);
         rim.position.set(-8, 5, -7);
         scene.add(hemisphere, key, rim);
+        const stepLighting = createStepLighting(THREE, scene, [hemisphere, key, rim]);
         const grid = new THREE.GridHelper(20, 20, 0x425052, 0x252f31);
         grid.material.transparent = true;
         grid.material.opacity = 0.55;
@@ -1031,6 +1033,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         engine.frame = frameObject;
 
         const releaseModel = () => {
+          stepLighting.clear();
           engine.stepSource = null;
           setSavedStepViews([]);
           setActiveStepView(-1);
@@ -1057,7 +1060,9 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         engine.releaseModel = releaseModel;
 
         const applySavedStepView = (model: any, index: number) => {
+          stepLighting.clear();
           const view = selectStepView(model, index);
+          stepLighting.apply(model, view?.lights);
           setActiveStepView(view ? index : -1);
           const background = view?.backgroundColor ? new THREE.Color().fromArray(view.backgroundColor) : defaultBackgroundColor.clone();
           scene.background = background;

@@ -113,7 +113,7 @@ export async function checkStepClippingPixels(page) {
           samples.push(pixel[0] > 200);
         }
       }
-      for (const clipping of [undefined, { kind: "plane", position: [0, 0, 0], normal: [-1, 0, 0] }, undefined]) {
+      for (const clipping of [undefined, { kind: "plane", position: [0, 0, 0], normal: [-1, 0, 0] }, { kind: "plane", position: [0, 0, 0], normal: [1, 0, 0] }, undefined]) {
         applyStepClipping(T, root, clipping);
         renderer.render(scene, camera);
         for (const x of [-.5, .5]) {
@@ -128,5 +128,5 @@ export async function checkStepClippingPixels(page) {
       mesh.geometry.dispose(); mesh.material.dispose(); target.dispose(); renderer.dispose();
     }
   });
-  assert.deepEqual(results, [false, false, true, true, false, false, true, true, true, true, true, false, true, true]);
+  assert.deepEqual(results, [false, false, true, true, false, false, true, true, true, true, true, false, false, true, true, true]);
 }
