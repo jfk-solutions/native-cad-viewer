@@ -13,13 +13,13 @@ import { installStepWorker, stepSceneTransferables } from "../../step-file-forma
 const scope = globalThis;
 function postWithSectionCaps(message, transfer = []) {
   if (message.type !== "complete") { scope.postMessage(message, transfer); return; }
-  const scene = message.scene, view = scene.views.find(view => view.isDefault);
+  const scene = message.scene;
   const sectionCaps = [];
-  if (view?.clipping) for (const meshIndex of view.meshIndices) {
+  for (const [viewIndex, view] of scene.views.entries()) if (view.clipping) for (const meshIndex of view.meshIndices) {
     const mesh = scene.meshes[meshIndex];
     if (!mesh) continue;
     for (const cap of generateStepSectionCaps([mesh], view.clipping)) {
-      sectionCaps.push({ meshIndex, mesh: cap });
+      sectionCaps.push({ viewIndex, meshIndex, mesh: cap });
       transfer.push(cap.positions.buffer, cap.normals.buffer, cap.indices.buffer);
     }
   }

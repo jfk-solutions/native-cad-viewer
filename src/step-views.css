@@ -1,0 +1,36 @@
+.step-view-picker {
+  position: absolute;
+  top: 68px;
+  left: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 120px);
+  padding: 6px 9px;
+  border: 1px solid #405456;
+  border-radius: 4px;
+  color: #c6d7d7;
+  background: #1b2527;
+  font-size: 11px;
+}
+
+.step-view-picker select {
+  min-width: 0;
+  max-width: 220px;
+  padding: 3px;
+  color: inherit;
+  background: #1b2527;
+  border: 0;
+  font: inherit;
+}
+
+.step-view-picker select:focus-visible {
+  outline: 2px solid #83bcb4;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .step-view-picker { left: 8px; max-width: calc(100% - 100px); }
+  .step-view-picker > span { display: none; }
+}

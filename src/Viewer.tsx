@@ -30,7 +30,8 @@ import { BrandIcon } from "./Brand";
 import { disposeDemo3DModel, loadDemo3DFile } from "./formats/demo3d";
 import { loadCadRuntime, type CadRuntime } from "./runtime";
 import { ACCEPTED_FILE_TYPES, fileExtension, isDirectModelFile, isResourceFile } from "./formats";
-import { loadOcctModel } from "./formats/step";
+import { loadOcctModel, selectStepView, toggleStepVisibility, type StepRenderView } from "./formats/step";
+import "./step-views.css";
 import { fittedStepViewHeight, stepViewDepthRange } from "./formats/step-view";
 import { createCatiaThreeGroup, disposeCatiaThreeGroup } from "./formats/catia";
 import { createFusionThreeFaceHighlight, createFusionThreeGroup, disposeFusionThreeGroup, resolveFusionThreeFaceHit } from "./formats/fusion";
@@ -693,6 +694,8 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
   const [error, setError] = useState<string | null>(null);
   const [roots, setRoots] = useState<RootOption[]>([]);
   const [activeRoot, setActiveRoot] = useState("");
+  const [savedStepViews, setSavedStepViews] = useState<StepRenderView[]>([]);
+  const [activeStepView, setActiveStepView] = useState(-1);
   const [documentLanguages, setDocumentLanguages] = useState<DocumentLanguage[]>([]);
   const [activeLanguage, setActiveLanguage] = useState("");
   const [languageLoading, setLanguageLoading] = useState(false);
@@ -767,7 +770,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
   }, []);
 
   const toggleObjectVisibility = useCallback((object: any) => {
-    object.visible = !object.visible;
+    toggleStepVisibility(object);
     refreshVisibility((revision) => revision + 1);
   }, []);
 
@@ -893,11 +896,12 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           if (engine.model && engine.camera === perspective) {
             const surfaceDistance = engine.bounds.distanceToPoint(perspective.position);
             const centerDistance = perspective.position.distanceTo(engine.bounds.getCenter(engine.boundsCenter));
-            const { near, far } = InventorThree.computeInventorPerspectiveClipPlanes(
+            const automatic = InventorThree.computeInventorPerspectiveClipPlanes(
               engine.modelSize,
               surfaceDistance,
               centerDistance,
             );
+            const { near, far } = stepViewDepthRange(engine.model.userData?.stepActiveView ?? {}, engine.stepViewScale ?? 1, automatic.near, automatic.far, true);
             if (perspective.near !== near || perspective.far !== far) {
               perspective.near = near;
               perspective.far = far;
@@ -914,9 +918,10 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
             const depthRadius = engine.modelSize * 0.75;
             const near = Math.max(0, centerDepth - depthRadius);
             const far = Math.max(centerDepth + depthRadius, near + engine.modelSize * 0.01, 1e-6);
-            if (linear.near !== near || linear.far !== far) {
-              linear.near = near;
-              linear.far = far;
+            const depth = stepViewDepthRange(engine.model.userData?.stepActiveView ?? {}, engine.stepViewScale ?? 1, near, far, false);
+            if (linear.near !== depth.near || linear.far !== depth.far) {
+              linear.near = depth.near;
+              linear.far = depth.far;
               linear.updateProjectionMatrix();
             }
           }
@@ -1027,6 +1032,9 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
 
         const releaseModel = () => {
           engine.stepSource = null;
+          setSavedStepViews([]);
+          setActiveStepView(-1);
+          engine.stepViewScale = 1;
           const background = engine.documentMode === "drawing" ? drawingBackgroundColor : defaultBackgroundColor;
           scene.background = background.clone();
           scene.fog.color.copy(background);
@@ -1048,21 +1056,25 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         };
         engine.releaseModel = releaseModel;
 
-        const applyDefaultStepView = (model: any) => {
-          const view = model.userData?.stepDefaultView;
+        const applySavedStepView = (model: any, index: number) => {
+          const view = selectStepView(model, index);
+          setActiveStepView(view ? index : -1);
+          const background = view?.backgroundColor ? new THREE.Color().fromArray(view.backgroundColor) : defaultBackgroundColor.clone();
+          scene.background = background;
+          scene.fog.color.copy(background);
+          renderer.setClearColor(background, 1);
+          perspective.fov = 42;
+          frameObject(model);
+          clearSelection();
+          refreshVisibility(revision => revision + 1);
           if (!view) return;
-          if (view.backgroundColor) {
-            const background = new THREE.Color().fromArray(view.backgroundColor);
-            scene.background = background;
-            scene.fog.color.copy(background);
-            renderer.setClearColor(background, 1);
-          }
           model.updateWorldMatrix(true, true);
           const position = new THREE.Vector3().fromArray(view.position).applyMatrix4(model.matrixWorld);
           const target = new THREE.Vector3().fromArray(view.target).applyMatrix4(model.matrixWorld);
           const up = new THREE.Vector3().fromArray(view.up).transformDirection(model.matrixWorld).normalize();
           const worldScale = model.getWorldScale(new THREE.Vector3());
           const scale = Math.max(Math.abs(worldScale.x), Math.abs(worldScale.y), Math.abs(worldScale.z), 1e-12);
+          engine.stepViewScale = scale;
           const next = view.projection === "parallel" ? linear : perspective;
           next.position.copy(position);
           next.up.copy(up);
@@ -1093,6 +1105,10 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           controls.update();
         };
 
+        engine.applyStepView = (index: number) => {
+          if (engine.model?.userData?.stepViews) applySavedStepView(engine.model, index);
+        };
+
         const presentModel = (model: any, objectUrls: string[] = [], stepSource: { workspace: any; path: string } | null = null) => {
           releaseModel();
           engine.model = model;
@@ -1107,7 +1123,9 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           if (engine.documentMode === "drawing") prepareDrawingAppearance(model, THREE);
           else setModelTwoSided(model, twoSidedRef.current, THREE, engine.originalMaterialSides);
           frameObject(model);
-          if (engine.documentMode !== "drawing") applyDefaultStepView(model);
+          const stepViews = model.userData?.stepViews ?? [];
+          setSavedStepViews(stepViews);
+          if (engine.documentMode !== "drawing" && stepViews.length) applySavedStepView(model, model.userData.stepActiveViewIndex ?? -1);
           model.traverse((object: any) => {
             if (object.isPoints && object.material?.isPointsMaterial) {
               object.material.size = object.userData?.stepPointSize == null
@@ -2321,6 +2339,14 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
             </div>
           </>}
         </div>
+
+        {!isDrawing && savedStepViews.length > 0 && <label className="step-view-picker">
+          <span>Saved view</span>
+          <select aria-label="STEP saved view" value={activeStepView} onChange={event => engineRef.current?.applyStepView?.(Number(event.target.value))}>
+            <option value={-1}>Full model</option>
+            {savedStepViews.map((view, index) => <option key={`${view.sourceEntityId}-${index}`} value={index}>{view.name || `View ${index + 1}`}{view.isDefault ? " (default)" : ""}</option>)}
+          </select>
+        </label>}
 
         {!isDrawing && <div className="view-cube" aria-label="Standard views">
           <div className="view-cube-body">

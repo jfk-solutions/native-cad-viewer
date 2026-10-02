@@ -63,7 +63,7 @@ type StepRenderText = {
   font?: string;
 };
 
-type StepRenderView = {
+export type StepRenderView = {
   name: string;
   isDefault?: boolean;
   projection: "parallel" | "central";
@@ -104,7 +104,7 @@ type StepRenderScene = {
   unit: "millimeter";
   sourceUnitScaleToMillimeter: number;
   meshes: readonly StepRenderMesh[];
-  sectionCaps?: readonly { meshIndex: number; mesh: StepRenderMesh }[];
+  sectionCaps?: readonly { viewIndex?: number; meshIndex: number; mesh: StepRenderMesh }[];
   polylines: readonly StepRenderPolyline[];
   pointSets: readonly StepRenderPointSet[];
   texts: readonly StepRenderText[];
@@ -283,6 +283,20 @@ async function parseStep(file: File, onProgress?: CadLoadProgress, selectedFiles
   });
 }
 
+const stepViewControllers = new WeakMap<object, (index: number) => StepRenderView | undefined>();
+
+export function selectStepView(model: any, index: number): StepRenderView | undefined {
+  return stepViewControllers.get(model)?.(index);
+}
+
+export function toggleStepVisibility(object: any): void {
+  if (object.userData.stepViewVisible === undefined) object.visible = !object.visible;
+  else {
+    object.userData.stepManualVisible = object.userData.stepManualVisible === false;
+    object.visible = object.userData.stepManualVisible && object.userData.stepViewVisible;
+  }
+}
+
 function createStepModel(runtime: CadRuntime, scene: StepRenderScene, fileName: string) {
   const { THREE } = runtime;
   const model = new THREE.Group();
@@ -358,7 +372,8 @@ function createStepModel(runtime: CadRuntime, scene: StepRenderScene, fileName: 
   });
 
   const lineMaterials = new Map<string, any>();
-  for (const { meshIndex, mesh: source } of scene.sectionCaps ?? []) {
+  const caps: Array<{ object: any; viewIndex: number }> = [];
+  for (const { viewIndex, meshIndex, mesh: source } of scene.sectionCaps ?? []) {
     const parent = meshes[meshIndex];
     if (!parent) continue;
     const geometry = new THREE.BufferGeometry();
@@ -372,6 +387,7 @@ function createStepModel(runtime: CadRuntime, scene: StepRenderScene, fileName: 
     cap.userData.stepSectionCap = true;
     cap.userData.inventor = { kind: "STEP section cap", sourcePath: fileName, triangles: source.indices.length / 3 };
     parent.add(cap);
+    caps.push({ object: cap, viewIndex: viewIndex ?? scene.views.findIndex(view => view.isDefault) });
   }
   const polylines = scene.polylines.map((source) => {
     const geometry = new THREE.BufferGeometry();
@@ -530,19 +546,31 @@ function createStepModel(runtime: CadRuntime, scene: StepRenderScene, fileName: 
   for (let index = 0; index < pointSets.length; index += 1) if (!claimedPointSets.has(index)) model.add(pointSets[index]);
   for (let index = 0; index < texts.length; index += 1) if (!claimedTexts.has(index)) model.add(texts[index]);
 
-  const defaultView = scene.views.find((view) => view.isDefault);
-  if (defaultView) {
-    const visibleMeshes = new Set(defaultView.meshIndices);
-    const visiblePolylines = new Set(defaultView.polylineIndices);
-    const visiblePointSets = new Set(defaultView.pointSetIndices);
-    const visibleTexts = new Set(defaultView.textIndices);
-    meshes.forEach((object, index) => { object.visible = visibleMeshes.has(index); });
-    polylines.forEach((object, index) => { object.visible = visiblePolylines.has(index); });
-    pointSets.forEach((object, index) => { object.visible = visiblePointSets.has(index); });
-    texts.forEach((object, index) => { object.visible = visibleTexts.has(index); });
-    model.userData.stepDefaultView = defaultView;
-    if (defaultView.clipping) applyStepClipping(THREE, model, defaultView.clipping);
-  }
+  const defaultIndex = scene.views.findIndex(view => view.isDefault);
+  model.userData.stepDefaultView = scene.views[defaultIndex];
+  stepViewControllers.set(model, index => {
+    const view = scene.views[index];
+    const applyMembership = (objects: any[], indices?: readonly number[]) => {
+      const members = indices && new Set(indices);
+      objects.forEach((object, primitiveIndex) => {
+        object.userData.stepViewVisible = !members || members.has(primitiveIndex);
+        object.visible = object.userData.stepViewVisible && object.userData.stepManualVisible !== false;
+      });
+    };
+    applyMembership(meshes, view?.meshIndices);
+    applyMembership(polylines, view?.polylineIndices);
+    applyMembership(pointSets, view?.pointSetIndices);
+    applyMembership(texts, view?.textIndices);
+    for (const cap of caps) {
+      cap.object.userData.stepViewVisible = Boolean(view) && cap.viewIndex === index;
+      cap.object.visible = cap.object.userData.stepViewVisible && cap.object.userData.stepManualVisible !== false;
+    }
+    applyStepClipping(THREE, model, view?.clipping);
+    model.userData.stepActiveView = view;
+    model.userData.stepActiveViewIndex = view ? index : -1;
+    return view;
+  });
+  selectStepView(model, defaultIndex);
 
   // step-file-format returns millimetres in the STEP model's conventional
   // Z-up coordinates. The viewer's native model space is metres with Y up.

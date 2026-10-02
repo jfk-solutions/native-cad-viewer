@@ -7,8 +7,14 @@ export type StepClipping = {
   children: readonly StepClipping[];
 };
 
-/** Keep STEP's Boolean clipping tree in model coordinates, including annotations. */
-export function applyStepClipping(THREE: any, model: any, clipping: StepClipping): void {
+const clippingCleanup = new WeakMap<object, () => void>();
+
+/** Replace STEP clipping without stacking shader or render callbacks. */
+export function applyStepClipping(THREE: any, model: any, clipping?: StepClipping): void {
+  clippingCleanup.get(model)?.();
+  clippingCleanup.delete(model);
+  if (!clipping) return;
+  const restore: Array<() => void> = [];
   const planes: any[] = [];
   const expression = (node: StepClipping): string => {
     if (node.kind === "plane") {
@@ -27,6 +33,7 @@ export function applyStepClipping(THREE: any, model: any, clipping: StepClipping
     // Generated caps already follow the complete Boolean section boundary.
     if (!object.material || object.userData?.stepSectionCap) return;
     const beforeRender = object.onBeforeRender;
+    restore.push(() => { object.onBeforeRender = beforeRender; });
     object.onBeforeRender = function (...args: any[]) {
       worldToModel.copy(model.matrixWorld).invert();
       beforeRender?.apply(this, args);
@@ -35,6 +42,12 @@ export function applyStepClipping(THREE: any, model: any, clipping: StepClipping
       if (materials.has(material)) continue;
       materials.add(material);
       const beforeCompile = material.onBeforeCompile;
+      const originalCacheKey = material.customProgramCacheKey;
+      restore.push(() => {
+        material.onBeforeCompile = beforeCompile;
+        material.customProgramCacheKey = originalCacheKey;
+        material.needsUpdate = true;
+      });
       const cacheKey = material.customProgramCacheKey();
       material.customProgramCacheKey = () => `${cacheKey}|step-clipping:${retained}`;
       material.onBeforeCompile = function (shader: any, renderer: any) {
@@ -49,4 +62,5 @@ export function applyStepClipping(THREE: any, model: any, clipping: StepClipping
       material.needsUpdate = true;
     }
   });
+  clippingCleanup.set(model, () => { for (const reset of restore) reset(); });
 }
