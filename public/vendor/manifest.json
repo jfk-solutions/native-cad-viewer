@@ -1,12 +1,12 @@
 {
-  "version": "a40583df6e6441e8",
+  "version": "ee30a26176e616e5",
   "libraries": {
     "inventor-file-format": {
       "revision": "80e7a7da9e4523ad64a385aadb8a1266b317debe",
       "modified": false
     },
     "step-file-format": {
-      "revision": "a431aff978a3e8b41891a3c9e03421b617027010",
+      "revision": "02137a27f8650105de361ae012c4fb9c805874ac",
       "modified": false
     },
     "creo-file-format": {
@@ -54,7 +54,7 @@
     "opencascade/opencascade.full.wasm": "4b6a74398987eb3ca6bedc7d1b29d6a5af74d0613a9f3bf013a52d7d5d1b5937",
     "rhino3dm/rhino3dm.js": "7f3b804afda0cafbf456d5729f2980a6011cf90e882b8156c674e78696e2005a",
     "rhino3dm/rhino3dm.wasm": "18cb4b663cda1167d510e49c7780808a14f8ea3b609bcf751f5b6062e7692df2",
-    "step-file-format.worker.min.js": "08026e2c4bb08e6987cd97b8e44b1877d335f04174d79e2c7ab0eb5efc609ab9",
+    "step-file-format.worker.min.js": "d5e9504fb9e8ba5af4ba5efd1abcf17f3cdf851448890c259946d6666dd0ac3d",
     "web-ifc/web-ifc.wasm": "392b547232aa63df84961d9d3d6e2a7a259cd832b888830cab2ee30778bf28a0"
   }
 }
