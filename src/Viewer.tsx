@@ -30,7 +30,7 @@ import { BrandIcon } from "./Brand";
 import { disposeDemo3DModel, loadDemo3DFile } from "./formats/demo3d";
 import { loadCadRuntime, type CadRuntime } from "./runtime";
 import { ACCEPTED_FILE_TYPES, fileExtension, isDirectModelFile, isResourceFile } from "./formats";
-import { loadOcctModel, selectStepView, toggleStepVisibility, type StepRenderView } from "./formats/step";
+import { loadOcctModel, selectStepView, toggleStepVisibility, type StepRenderView, type StepReader } from "./formats/step";
 import "./step-views.css";
 import { fittedStepViewHeight, stepViewDepthRange } from "./formats/step-view";
 import { createStepLighting } from "./formats/step-lighting";
@@ -418,6 +418,7 @@ async function loadThreeModel(
   file: File,
   files: File[],
   onProgress?: (status: string, progress: number) => void,
+  stepReader: StepReader = "native",
 ): Promise<LoadedThreeModel> {
   const { THREE } = runtime;
   const path = filePath(file).replace(/\\/g, "/");
@@ -428,7 +429,7 @@ async function loadThreeModel(
 
   try {
     if (["step", "stp", "iges", "igs", "brep", "brp"].includes(format)) {
-      const result = await loadOcctModel(runtime, file, manager, onProgress, files);
+      const result = await loadOcctModel(runtime, file, manager, onProgress, files, stepReader);
       model = result.model;
       animations = result.animations;
     } else if (format === "3dm") {
@@ -697,6 +698,8 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
   const [activeRoot, setActiveRoot] = useState("");
   const [savedStepViews, setSavedStepViews] = useState<StepRenderView[]>([]);
   const [activeStepView, setActiveStepView] = useState(-1);
+  const [stepReader, setStepReader] = useState<StepReader>("native");
+  const stepReadersRef = useRef(new Map<string, StepReader>());
   const [documentLanguages, setDocumentLanguages] = useState<DocumentLanguage[]>([]);
   const [activeLanguage, setActiveLanguage] = useState("");
   const [languageLoading, setLanguageLoading] = useState(false);
@@ -787,6 +790,8 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
 
     const start = async () => {
       try {
+        stepReadersRef.current.clear();
+        setStepReader("native");
         setError(null);
         setDocumentLanguages([]);
         setActiveLanguage("");
@@ -1758,7 +1763,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
               if (!isCurrent()) return;
               setStatus(nextStatus);
               setProgress(nextProgress);
-            });
+            }, stepReadersRef.current.get(path.toLocaleLowerCase()) ?? "native");
             if (!isCurrent()) {
               if (!disposeCreoThreeGroup(loaded.model) && !disposeCatiaThreeGroup(loaded.model) && !disposeDemo3DModel(loaded.model)) InventorThree.disposeInventorThreeGroup?.(loaded.model);
               for (const url of loaded.objectUrls) URL.revokeObjectURL(url);
@@ -1819,7 +1824,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
               if (!isCurrent()) return;
               setStatus(nextStatus);
               setProgress(nextProgress);
-            });
+            }, stepReadersRef.current.get(path.toLocaleLowerCase()) ?? "native");
             if (!isCurrent()) {
               if (!disposeCreoThreeGroup(loaded.model) && !disposeCatiaThreeGroup(loaded.model) && !disposeDemo3DModel(loaded.model)) InventorThree.disposeInventorThreeGroup?.(loaded.model);
               for (const url of loaded.objectUrls) URL.revokeObjectURL(url);
@@ -1937,6 +1942,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         if (!rootOptions.length) throw new Error("No supported CAD document was found in this selection.");
         setRoots(rootOptions);
         const openWorkspaceRoot = async (path: string) => {
+          setStepReader(stepReadersRef.current.get(path.toLocaleLowerCase()) ?? "native");
           const root = rootOptions.find((item) => item.path.toLocaleLowerCase() === path.toLocaleLowerCase());
           const nextDocumentMode = documentModeFor(path, root?.kind ?? kindFor(path));
           if (nextDocumentMode === "drawing") setExportMenu(false);
@@ -2150,6 +2156,13 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
     }
   };
 
+  const switchStepReader = async (reader: StepReader) => {
+    if (!rootLoaderRef.current || reader === stepReader) return;
+    stepReadersRef.current.set(activeRoot.toLocaleLowerCase(), reader);
+    setStepReader(reader);
+    await switchRoot(activeRoot);
+  };
+
   const switchLanguage = async (code: string) => {
     if (!languageLoaderRef.current || languageLoading || code === activeLanguage) return;
     setLanguageLoading(true);
@@ -2345,13 +2358,22 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           </>}
         </div>
 
-        {!isDrawing && savedStepViews.length > 0 && <label className="step-view-picker">
-          <span>Saved view</span>
-          <select aria-label="STEP saved view" value={activeStepView} onChange={event => engineRef.current?.applyStepView?.(Number(event.target.value))}>
-            <option value={-1}>Full model</option>
-            {savedStepViews.map((view, index) => <option key={`${view.sourceEntityId}-${index}`} value={index}>{view.name || `View ${index + 1}`}{view.isDefault ? " (default)" : ""}</option>)}
-          </select>
-        </label>}
+        {!isDrawing && ["step", "stp"].includes(extension(activeRoot)) && <div className="step-view-picker">
+          <label title="Native preserves STEP presentation. OpenCascade is an explicit geometry fallback without native saved views or annotations.">
+            <span>Reader</span>
+            <select aria-label="STEP reader" value={stepReader} disabled={status !== "Ready" && !error} onChange={event => void switchStepReader(event.target.value as StepReader)}>
+              <option value="native">Native STEP</option>
+              <option value="opencascade">OpenCascade fallback</option>
+            </select>
+          </label>
+          {savedStepViews.length > 0 && <label>
+            <span>Saved view</span>
+            <select aria-label="STEP saved view" value={activeStepView} onChange={event => engineRef.current?.applyStepView?.(Number(event.target.value))}>
+              <option value={-1}>Full model</option>
+              {savedStepViews.map((view, index) => <option key={`${view.sourceEntityId}-${index}`} value={index}>{view.name || `View ${index + 1}`}{view.isDefault ? " (default)" : ""}</option>)}
+            </select>
+          </label>}
+        </div>}
 
         {!isDrawing && <div className="view-cube" aria-label="Standard views">
           <div className="view-cube-body">

@@ -4,7 +4,8 @@ import { applyStepClipping, type StepClipping } from "./step-clipping";
 import type { StepLight } from "./step-lighting";
 
 type CadLoadProgress = (status: string, progress: number) => void;
-type OcctFormat = "iges" | "brep";
+type OcctFormat = "step" | "iges" | "brep";
+export type StepReader = "native" | "opencascade";
 
 type StepDiagnostic = {
   severity: "warning" | "error";
@@ -581,31 +582,43 @@ function createStepModel(runtime: CadRuntime, scene: StepRenderScene, fileName: 
   return model;
 }
 
-/** Reads STEP natively, while IGES and OpenCascade BREP retain the lazy CAD kernel. */
+/** Native STEP is the default; the CAD kernel is used only by explicit choice. */
 export async function loadOcctModel(
   runtime: CadRuntime,
   file: File,
   manager: any,
   onProgress?: CadLoadProgress,
   selectedFiles: readonly File[] = [file],
+  stepReader: StepReader = "native",
 ) {
   const format = extension(file.name);
-  if (format === "step" || format === "stp") {
+  const isStep = format === "step" || format === "stp";
+  if (isStep && stepReader === "native") {
     onProgress?.("Preparing STEP file…", 42);
     const scene = await parseStep(file, onProgress, selectedFiles);
     onProgress?.("Preparing STEP display…", 94);
     return { model: createStepModel(runtime, scene, file.name), animations: [] };
   }
 
-  const occtFormat = format === "iges" || format === "igs" ? "iges" : format === "brep" || format === "brp" ? "brep" : undefined;
+  const occtFormat = isStep ? "step" : format === "iges" || format === "igs" ? "iges" : format === "brep" || format === "brp" ? "brep" : undefined;
   if (!occtFormat) throw new Error(`No CAD exchange loader is registered for .${format || "unknown"}.`);
-  const displayName = occtFormat === "iges" ? "IGES" : "BREP";
+  const displayName = occtFormat.toUpperCase();
   onProgress?.(`Preparing ${displayName} file…`, 42);
   const glb = await convertWithOcct(file, occtFormat, onProgress);
   onProgress?.(`Preparing ${displayName} display…`, 94);
   const loader = new runtime.GLTFLoader(manager);
   loader.setMeshoptDecoder(runtime.MeshoptDecoder);
   const result = await loader.parseAsync(glb, "");
+  if (isStep) {
+    result.scene.name = file.name;
+    result.scene.userData.inventor = {
+      ...result.scene.userData.inventor,
+      kind: "STEP model",
+      sourcePath: file.name,
+      parser: "OpenCascade",
+      presentation: "Geometry fallback; native saved views and annotations are not applied",
+    };
+  }
   return { model: result.scene, animations: result.animations ?? [] };
 }
 

@@ -92,6 +92,28 @@ IDW, DFT, Creo DRW/SEC, SLDDRW, DWG, DXF and EPLAN pages open in a dedicated dra
 
 Keyboard shortcuts: `M` Move, `S` Select, `1` Linear, `2` Perspective, `F` Fit, and `Escape` clear selection.
 
+### STEP reader selection
+
+The STEP reader selector is implemented; its new fallback regression is pending
+a test-harness correction and validation before the feature is committed.
+
+For a direct `.step`/`.stp` file or a STEP document selected inside a ZIP, the
+**STEP reader** control offers **Native STEP** and **OpenCascade fallback**.
+Native STEP is the default. Selecting the fallback explicitly reloads the current
+document through the lazy OpenCascade worker; a native parsing error never
+automatically downloads or invokes the CAD kernel.
+
+The fallback is a geometry comparison and recovery path. It does not apply the
+native reader's saved-view cameras, section caps, authored lighting, or
+annotations, and it does not use the native Edition 3 companion resolver.
+Its model metadata identifies the parser as `OpenCascade` rather than
+`step-file-format`. All conversion stays local in the browser.
+
+Select **Native STEP** again to reload with native presentation support. Reader
+choices are kept separately for each document in the current selection, and a
+new file selection starts with native reading again. Reloading a document resets
+its manual visibility changes and current camera/view selection.
+
 ## Local development
 
 Requirements: Node.js 20 or newer.

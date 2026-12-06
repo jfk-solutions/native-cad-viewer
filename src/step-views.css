@@ -4,6 +4,7 @@
   left: 14px;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   max-width: calc(100% - 120px);
@@ -13,6 +14,13 @@
   color: #c6d7d7;
   background: #1b2527;
   font-size: 11px;
+}
+
+.step-view-picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .step-view-picker select {
@@ -32,5 +40,5 @@
 
 @media (max-width: 600px) {
   .step-view-picker { left: 8px; max-width: calc(100% - 100px); }
-  .step-view-picker > span { display: none; }
+  .step-view-picker label > span { display: none; }
 }

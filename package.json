@@ -13,7 +13,7 @@
     "bundle:vendor": "node scripts/build-vendor.mjs",
     "test:formats": "node scripts/test-format-adapters.mjs && node scripts/test-step-view.mjs",
     "test:browser": "node scripts/test-format-browser.mjs",
-    "test:step:browser": "node scripts/test-step-browser.mjs"
+    "test:step:browser": "node scripts/test-step-browser.mjs && node scripts/test-step-fallback-browser.mjs"
   },
   "dependencies": {
     "@jfk-solutions/demo3d-file-format": "^1.8.0",
