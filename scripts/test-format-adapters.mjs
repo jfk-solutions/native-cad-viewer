@@ -13,6 +13,13 @@ const { nxTextureChoices } = await adapter("nx-textures");
 const { createCreoThreeGroup, disposeCreoThreeGroup } = await adapter("creo");
 const { readSplan } = await adapter("splan-reader");
 const { isAcceptedFile, isModelFile } = await adapter("index");
+const { parsePageRange } = await adapter("page-range");
+
+assert.deepEqual(parsePageRange("12, 3–5, 1, 4", 12), [1, 3, 4, 5, 12]);
+assert.deepEqual(parsePageRange("7", 12), [7]);
+for (const range of ["", "0", "13", "5-3", "1,,2", "1-12-13", "1.5"]) {
+  assert.throws(() => parsePageRange(range, 12), /sheet numbers/i);
+}
 
 function splanNumber(value, float = false) {
   const bytes = Buffer.alloc(4);

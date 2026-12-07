@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { BrandIcon } from "./Brand";
+import { SplanPdfExport } from "./SplanPdfExport";
 import { disposeDemo3DModel, loadDemo3DFile } from "./formats/demo3d";
 import { loadCadRuntime, type CadRuntime } from "./runtime";
 import { ACCEPTED_FILE_TYPES, fileExtension, isDirectModelFile, isResourceFile } from "./formats";
@@ -763,7 +764,12 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
   const [stats, setStats] = useState({ objects: 0, triangles: 0 });
 
   const title = activeRoot || files[0]?.name || "CAD workspace";
-  const activeKind = useMemo(() => roots.find((root) => root.path.toLocaleLowerCase() === activeRoot.toLocaleLowerCase())?.kind ?? kindFor(title), [activeRoot, roots, title]);
+  const activeDocument = roots.find((root) => root.path.toLocaleLowerCase() === activeRoot.toLocaleLowerCase());
+  const activeKind = activeDocument?.kind ?? kindFor(title);
+  const activeSplanPage = activeDocument?.splanPage;
+  const pdfPages = activeSplanPage
+    ? roots.flatMap(({ splanPage }) => splanPage?.sourcePath === activeSplanPage.sourcePath ? [splanPage] : [])
+    : [];
   const isDrawing = documentMode === "drawing";
   const splanSheetCount = isSplanFile(title) ? roots.filter((root) => root.splanPage).length : 0;
   const sourceFileLabel = files.length > 1 ? `${files[0].name} +${files.length - 1} more` : files[0]?.name || "Unknown file";
@@ -2411,6 +2417,8 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
             event.preventDefault();
             selection.then((selected) => { if (selected.length) onOpenFiles(selected); }).catch(console.error);
           }}><FolderOpen size={16} /> Folder<input ref={configureDirectoryInput} type="file" multiple onChange={(event) => event.target.files?.length && onOpenFiles([...event.target.files])} /></label>
+          {activeSplanPage && <SplanPdfExport key={activeSplanPage.sourcePath} current={activeSplanPage} pages={pdfPages}
+            disabled={status !== "Ready" || Boolean(error)} onOpen={() => setOpenMenu(false)} download={downloadBlob} />}
           {!isDrawing && <div className="export-control">
             <button className="export-button" type="button" disabled={!engineRef.current?.model || Boolean(exporting)} aria-haspopup="menu" aria-expanded={exportMenu} onClick={() => { setOpenMenu(false); setExportMenu(!exportMenu); }}>
               {exporting ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}<span>{exporting ? `Exporting ${exporting === "gltf" ? "glTF" : exporting.toUpperCase()}…` : "Export"}</span><ChevronDown size={13} />

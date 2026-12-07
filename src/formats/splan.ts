@@ -144,8 +144,7 @@ async function drawElements(context: CanvasRenderingContext2D, elements: SplanEl
   }
 }
 
-export async function createSplanPageGroup({ THREE }: CadRuntime, page: SplanPage, textureLimit: number, signal: AbortSignal) {
-  const { sheet, version, sourcePath, index, total } = page;
+export async function renderSplanSheet(sheet: SplanSheet, maxDimension: number, signal: AbortSignal, pixelsPerUnit = Infinity) {
   signal.throwIfAborted();
   const bounds = { left: 0, top: 0, right: sheet.width, bottom: sheet.height };
   const include = ([x, y]: Point, padding: number) => {
@@ -164,7 +163,7 @@ export async function createSplanPageGroup({ THREE }: CadRuntime, page: SplanPag
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;
   const canvas = document.createElement("canvas");
-  const scale = Math.min(textureLimit, 4096) / Math.max(width, height);
+  const scale = Math.min(pixelsPerUnit, maxDimension / Math.max(width, height));
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const context = canvas.getContext("2d", { alpha: false });
@@ -177,6 +176,12 @@ export async function createSplanPageGroup({ THREE }: CadRuntime, page: SplanPag
   context.lineCap = "round";
   await drawElements(context, sheet.elements, scale, signal);
   signal.throwIfAborted();
+  return { canvas, width, height };
+}
+
+export async function createSplanPageGroup({ THREE }: CadRuntime, page: SplanPage, textureLimit: number, signal: AbortSignal) {
+  const { sheet, version, sourcePath, index, total } = page;
+  const { canvas, width, height } = await renderSplanSheet(sheet, Math.min(textureLimit, 4096), signal);
   const metadata = { kind: "sPlan drawing", sourcePath, version, sheet: index + 1, totalSheets: total, widthMm: sheet.width / 10, heightMm: sheet.height / 10 };
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

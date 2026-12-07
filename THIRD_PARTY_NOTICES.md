@@ -32,6 +32,7 @@ The browser runtime and application build also include the following third-party
 | `rhino3dm` | 8.35.0 | MIT |
 | `web-ifc` | 0.0.77 | MPL-2.0 |
 | `fflate` | 0.8.3 | MIT |
+| `pdf-lib`, `@pdf-lib/standard-fonts`, `@pdf-lib/upng`, `pako`, `tslib` | 1.17.1, 1.0.0, 1.0.1, 1.0.11, 1.14.1 | MIT for pdf-lib, standard-fonts and upng. MIT and Zlib for pako. 0BSD for tslib. |
 | `7z-wasm` / 7-Zip | 1.2.0 / 24.09 | GNU LGPL 2.1 or later + unRAR restriction |
 | Online3DViewer importer algorithms | d025663 | MIT |
 | `react` / `react-dom` | 19.2.x | MIT |

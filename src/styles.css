@@ -170,6 +170,24 @@ a { color: inherit; text-decoration: none; }
 .export-menu > button b { color: #76c4b8; font: 700 10px "Manrope"; }
 .export-menu > button span { color: #93a1a4; font-size: 9px; }
 .export-menu-note { margin-top: 4px; padding: 8px 9px; border-top: 1px solid #354144; color: #718084; font-size: 8px; line-height: 1.45; }
+.pdf-export-dialog { width: min(390px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; color: #e5edef; background: #222d30; border: 1px solid #3b484b; border-radius: 6px; box-shadow: 0 15px 40px #0006; }
+.pdf-export-dialog::backdrop { background: #0c1218a0; }
+.pdf-export-dialog form { display: grid; gap: 16px; padding: 20px; }
+.pdf-export-dialog h2 { margin: 0; font: 700 16px "Manrope", sans-serif; }
+.pdf-export-dialog fieldset { display: grid; gap: 10px; min-width: 0; padding: 12px; margin: 0; border: 1px solid #3b484b; }
+.pdf-export-dialog legend { padding: 0 4px; font-size: 12px; }
+.pdf-export-dialog label { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+.pdf-export-dialog input[type="radio"] { margin: 0; accent-color: #76c4b8; }
+.pdf-export-dialog .pdf-export-range { display: grid; gap: 6px; padding: 0 0 2px 21px; }
+.pdf-export-range input { width: 100%; padding: 7px 8px; border: 1px solid #566467; border-radius: 3px; background: #182124; color: #e5edef; }
+.pdf-export-range small, .pdf-export-progress { color: #aab6b9; }
+.pdf-export-error, .pdf-export-progress { margin: 0; font-size: 12px; }
+.pdf-export-error { color: #ffa9a1; }
+.pdf-export-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.pdf-export-actions button { padding: 7px 12px; border: 1px solid #566467; border-radius: 3px; color: inherit; background: #293638; cursor: pointer; }
+.pdf-export-actions button[type="submit"] { background: #76c4b8; border-color: #76c4b8; color: #132d29; font-weight: 700; }
+.pdf-export-actions button:disabled { opacity: .55; cursor: wait; }
+.pdf-export-dialog :focus-visible { outline: 2px solid #76c4b8; outline-offset: 2px; }
 .export-notice { position: fixed; right: 12px; top: 58px; max-width: min(380px, calc(100vw - 24px)); display: flex; align-items: center; gap: 8px; padding: 8px 9px 8px 11px; background: #29413f; border: 1px solid #48736d; color: #d9ece9; box-shadow: 0 8px 24px rgba(0,0,0,.3); font-size: 9px; z-index: 40; }
 .export-notice.error { background: #4a2d2d; border-color: #825151; color: #f2dede; }
 .export-notice button { width: 21px; height: 21px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
