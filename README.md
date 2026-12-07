@@ -117,6 +117,8 @@ its manual visibility changes and current camera/view selection.
 
 ## Local development
 
+On Windows, double-click [Start.cmd](./Start.cmd) to install missing dependencies and launch the viewer in your default browser. Node.js and npm are required for the initial setup.
+
 Requirements: Node.js 20 or newer.
 
 ```bash
