@@ -167,6 +167,60 @@ function readText(reader: Reader, options: { multiline?: boolean; evaluated?: "a
   return { kind: "text", frame, lines, font, color: color(attributes, 1), style: attributes[0], alignment, size };
 }
 
+function readSplan7Dimension(reader: Reader, style: Uint8Array): SplanElement {
+  const labels = [readText(reader), readText(reader), readText(reader)];
+  const mode = reader.take(1)[0];
+  const [start, end, , placement] = reader.frame();
+  reader.take(10);
+  reader.string(); // The formatted label is already stored in the text frame.
+  reader.take(10);
+  const arrowAngle = reader.int();
+  const arrowLength = reader.int();
+  const colors = reader.take(8);
+  reader.take(5);
+
+  const children: SplanElement[] = [...labels];
+  const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  // Mode zero is the linear dimension. Other modes keep their stored labels.
+  if (mode === 0 && length > 0) {
+    const axis: Point = [(end[0] - start[0]) / length, (end[1] - start[1]) / length];
+    const normal: Point = [-axis[1], axis[0]];
+    const offset = (placement[0] - start[0]) * normal[0] + (placement[1] - start[1]) * normal[1];
+    const at = (point: Point, along: number, across: number): Point => [
+      point[0] + axis[0] * along + normal[0] * across,
+      point[1] + axis[1] * along + normal[1] * across,
+    ];
+    const first = at(start, 0, offset);
+    const last = at(end, 0, offset);
+    const tipLength = Math.max(0, Math.min(arrowLength, 1000));
+    const tipAngle = Math.max(0, Math.min(arrowAngle, 75)) * Math.PI / 180;
+    const tipHalfWidth = tipLength * Math.tan(tipAngle);
+    const outside = tipHalfWidth > 0 && length < 2 * tipLength;
+    const extensionColor = color(colors, 0);
+    const dimensionColor = color(colors, 4);
+    const width = style[2] || 1;
+    const path = (points: Point[], stroke: string, filled = false): SplanElement => ({
+      kind: "path", points, stroke, width, dash: 0, closed: filled, fill: filled ? stroke : undefined,
+    });
+    const overshoot = Math.sign(offset) * tipLength / 3;
+    const extension = outside ? tipLength * 1.25 : 0;
+    const graphics = [
+      path([start, at(first, 0, overshoot)], extensionColor),
+      path([end, at(last, 0, overshoot)], extensionColor),
+      path([at(first, -extension, 0), at(last, extension, 0)], dimensionColor),
+    ];
+    if (tipHalfWidth > 0) {
+      const direction = outside ? -1 : 1;
+      const arrow = (tip: Point, side: number) => path([
+        tip, at(tip, side * tipLength, tipHalfWidth), at(tip, side * tipLength, -tipHalfWidth),
+      ], dimensionColor, true);
+      graphics.push(arrow(first, direction), arrow(last, -direction));
+    }
+    children.unshift(...graphics);
+  }
+  return { kind: "group", children };
+}
+
 function readElement(reader: Reader, depth = 0): SplanElement {
   if (depth > 64) reader.fail("groups are nested too deeply");
   if (--reader.remainingElements < 0) reader.fail("too many drawing elements");
@@ -199,13 +253,7 @@ function readElement(reader: Reader, depth = 0): SplanElement {
   const stroke = color(style, 18);
   if (type === 8) return { kind: "dot", point: reader.point(), color: stroke, diameter: style[3] || 12 };
   if (type === 9) return { kind: "image", frame: reader.frame(), bmp: reader.image() };
-  if (type === 14 && reader.version === 7) {
-    const labels = [readText(reader), readText(reader), readText(reader)];
-    reader.take(43);
-    reader.string();
-    reader.take(31);
-    return { kind: "group", children: labels };
-  }
+  if (type === 14 && reader.version === 7) return readSplan7Dimension(reader, style);
   if (type === 1 || type === 2 || type === 4 || type === 5 || type === 12) {
     const count = type === 2 ? 5 : reader.count(8, 1);
     const points = Array.from({ length: count }, () => reader.point());

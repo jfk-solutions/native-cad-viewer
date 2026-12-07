@@ -195,6 +195,10 @@ a { color: inherit; text-decoration: none; }
 .tree-row { display: flex; align-items: center; height: 28px; padding-right: 5px; color: #9ca9ac; }
 .tree-row:hover { background: #202c2f; }
 .tree-row.selected { background: #29413f; color: #fff; box-shadow: inset 2px 0 #5ab6a8; }
+.splan-sheet-row { width: 100%; height: auto; min-height: 32px; gap: 8px; padding: 6px 12px; border: 0; background: transparent; text-align: left; cursor: pointer; font-size: 11px; }
+.splan-sheet-number { flex: 0 0 2ch; color: #6fb8ae; text-align: right; font-variant-numeric: tabular-nums; }
+.splan-sheet-source { overflow: hidden; padding: 9px 12px 4px; color: #718084; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.splan-sheet-row:focus-visible { outline: 1px solid #6fb8ae; outline-offset: -2px; }
 .tree-toggle { flex: 0 0 18px; height: 22px; border: 0; padding: 0; display: grid; place-items: center; background: transparent; color: #6f7d81; cursor: pointer; }
 .tree-toggle:disabled { cursor: default; }
 .tree-label { min-width: 0; flex: 1; display: flex; align-items: center; gap: 6px; border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; font-size: 10px; text-align: left; }

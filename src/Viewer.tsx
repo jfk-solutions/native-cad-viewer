@@ -49,7 +49,12 @@ type ViewerProps = {
   onOpenFiles: (files: File[]) => void;
 };
 
-type RootOption = { path: string; label: string; kind: string };
+type RootOption = {
+  path: string;
+  label: string;
+  kind: string;
+  splanPage?: SplanPage;
+};
 type DocumentLanguage = { code: string; label: string };
 type ViewMode = "linear" | "perspective";
 type DocumentMode = "drawing" | "model";
@@ -246,6 +251,38 @@ function buildTree(object: any, prefix = "root", depth = 0): TreeItem {
       .filter((child: any) => child.type !== "BoxHelper")
       .map((child: any, index: number) => buildTree(child, `${prefix}-${index}`, depth + 1)),
   };
+}
+
+function SplanSheetNavigation({ roots, activePath, onOpen }: { roots: RootOption[]; activePath: string; onOpen: (path: string) => void }) {
+  const [query, setQuery] = useState("");
+  const filter = query.trim().toLocaleLowerCase();
+  const files = new Map<string, { path: string; name: string; number: number }[]>();
+  const sourceCount = new Set(roots.flatMap((root) => root.splanPage ? [root.splanPage.sourcePath] : [])).size;
+  for (const { path, splanPage } of roots) {
+    if (!splanPage) continue;
+    const sheet = { sourcePath: splanPage.sourcePath, name: splanPage.sheet.name, number: splanPage.index + 1 };
+    if (!`${sheet.number} ${sheet.name} ${sheet.sourcePath}`.toLocaleLowerCase().includes(filter)) continue;
+    const siblings = files.get(sheet.sourcePath) ?? [];
+    siblings.push({ path, name: sheet.name, number: sheet.number });
+    files.set(sheet.sourcePath, siblings);
+  }
+  return <>
+    <div className="tree-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter sheets" aria-label="Filter sheets" /></div>
+    <nav className="model-tree splan-sheet-navigation" aria-label="sPlan sheets">
+      {[...files].map(([sourcePath, sheets]) => (
+        <div key={sourcePath}>
+          {sourceCount > 1 && <div className="splan-sheet-source" title={sourcePath}>{sourcePath}</div>}
+          {sheets.map((sheet) => (
+            <button key={sheet.path} type="button" className={`tree-row splan-sheet-row ${sheet.path === activePath ? "selected" : ""}`}
+              aria-current={sheet.path === activePath ? "page" : undefined} onClick={() => onOpen(sheet.path)}>
+              <span className="splan-sheet-number">{sheet.number}</span><span>{sheet.name}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+      {!files.size && <div className="tree-loading">No matching sheets</div>}
+    </nav>
+  </>;
 }
 
 function TreeNode({ item, level, selected, onSelect, onToggleVisibility }: { item: TreeItem; level: number; selected: any; onSelect: (object: any) => void; onToggleVisibility: (object: any) => void }) {
@@ -728,6 +765,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
   const title = activeRoot || files[0]?.name || "CAD workspace";
   const activeKind = useMemo(() => roots.find((root) => root.path.toLocaleLowerCase() === activeRoot.toLocaleLowerCase())?.kind ?? kindFor(title), [activeRoot, roots, title]);
   const isDrawing = documentMode === "drawing";
+  const splanSheetCount = isSplanFile(title) ? roots.filter((root) => root.splanPage).length : 0;
   const sourceFileLabel = files.length > 1 ? `${files[0].name} +${files.length - 1} more` : files[0]?.name || "Unknown file";
   const sourceFileTitle = files.map((file) => file.name).join("\n");
   const fileSize = useMemo(() => files.reduce((total, file) => total + file.size, 0), [files]);
@@ -1217,6 +1255,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
                 path: pagePath,
                 label: `${path} · ${index + 1}. ${sheet.name}`,
                 kind: `sPlan ${version} drawing`,
+                splanPage,
               });
             });
           } catch (cause) {
@@ -2393,10 +2432,14 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
       </header>
 
       <aside className={`model-panel ${leftOpen ? "" : "closed"}`}>
-        <div className="panel-heading"><div><span>{isDrawing ? "Drawing" : "Model"}</span><small>{roots.length > 1 ? `${roots.length} documents` : activeKind}</small></div><button type="button" onClick={() => setLeftOpen(false)} aria-label={`Close ${isDrawing ? "drawing" : "model"} panel`}><PanelLeftClose size={17} /></button></div>
-        <div className="tree-search"><Search size={14} /><input placeholder={`Filter ${isDrawing ? "drawing" : "model"}`} aria-label={`Filter ${isDrawing ? "drawing" : "model"}`} /></div>
-        <div className="model-tree">{tree ? <TreeNode item={tree} level={0} selected={selected} onSelect={selectObject} onToggleVisibility={toggleObjectVisibility} /> : <div className="tree-loading"><LoaderCircle className="spin" size={18} /> Reading {isDrawing ? "drawing" : "model"}…</div>}</div>
-        <div className="model-stats"><span><strong>{stats.objects.toLocaleString()}</strong> {isDrawing ? "entities" : "objects"}</span><span><strong>{stats.triangles.toLocaleString()}</strong> {isDrawing ? "filled faces" : "triangles"}</span></div>
+        <div className="panel-heading"><div><span>{splanSheetCount ? "Sheets" : isDrawing ? "Drawing" : "Model"}</span><small>{splanSheetCount ? `${splanSheetCount} ${splanSheetCount === 1 ? "sheet" : "sheets"}` : roots.length > 1 ? `${roots.length} documents` : activeKind}</small></div><button type="button" onClick={() => setLeftOpen(false)} aria-label={`Close ${isDrawing ? "drawing" : "model"} panel`}><PanelLeftClose size={17} /></button></div>
+        {splanSheetCount ? (
+          <SplanSheetNavigation roots={roots} activePath={activeRoot} onOpen={(path) => { if (path !== activeRoot || error) void switchRoot(path); }} />
+        ) : <>
+          <div className="tree-search"><Search size={14} /><input placeholder={`Filter ${isDrawing ? "drawing" : "model"}`} aria-label={`Filter ${isDrawing ? "drawing" : "model"}`} /></div>
+          <div className="model-tree">{tree ? <TreeNode item={tree} level={0} selected={selected} onSelect={selectObject} onToggleVisibility={toggleObjectVisibility} /> : <div className="tree-loading"><LoaderCircle className="spin" size={18} /> Reading {isDrawing ? "drawing" : "model"}…</div>}</div>
+          <div className="model-stats"><span><strong>{stats.objects.toLocaleString()}</strong> {isDrawing ? "entities" : "objects"}</span><span><strong>{stats.triangles.toLocaleString()}</strong> {isDrawing ? "filled faces" : "triangles"}</span></div>
+        </>}
       </aside>
 
       <section className={`viewport ${isDrawing ? "drawing-viewport" : ""}`}>

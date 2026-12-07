@@ -104,8 +104,16 @@ for (const version of [7, 8]) {
   assert.deepEqual(file.sheets[1].elements[2].lines, ["2"]);
   assert.deepEqual(file.sheets[1].elements[3].lines, ["I < 2 A"]);
   if (version === 7) {
-    assert.deepEqual(file.sheets[1].elements[4].children[0].lines, ["(105)"]);
-    assert.deepEqual(file.sheets[1].elements[5].children[1].lines, ["X1"]);
+    const [linear, component, short] = file.sheets[1].elements.slice(4);
+    assert.deepEqual(linear.children[2].points, [[100, 150], [300, 150]]);
+    assert.deepEqual(linear.children[3].points[0], [100, 150]);
+    assert.equal(linear.children[3].points[1][0], 128);
+    assert.equal(linear.children[3].fill, "rgb(0, 128, 128)");
+    assert.deepEqual(linear.children[5].lines, ["(105)"]);
+    assert.deepEqual(component.children[1].lines, ["X1"]);
+    assert.deepEqual(short.children[2].points, [[250, 155], [250, 65]]);
+    assert.equal(short.children[3].points[1][1], 148);
+    assert.equal(short.children[4].points[1][1], 72);
   }
   assert.throws(() => readSplan(bytes.subarray(0, header.length + firstSheet.length)), /sheet footer|end of file/i);
   assert.ok(isAcceptedFile(`drawing.SPL${version}`));
