@@ -45,6 +45,7 @@ function FormatPills() {
     <span><Boxes size={18} /> CATIA <b>MODEL / CATPART / CATPRODUCT</b></span>
     <span><Boxes size={18} /> SolidWorks <b>SLDPRT / SLDASM</b></span>
     <span><Layers3 size={18} /> EPLAN <b>Z13 / P8 PROJECT</b></span>
+    <span><Layers3 size={18} /> sPlan <b>SPL7 / SPL8</b></span>
     <span><Layers3 size={18} /> AutoCAD <b>DWG / DXF</b></span>
     <span><Box size={18} /> CAD exchange <b>STEP / IGES / BREP</b></span>
     <span><Box size={18} /> CAD models <b>3DM / FCSTD</b></span>
@@ -89,7 +90,7 @@ export function DropZone({ onFiles, compact = false }: DropZoneProps) {
         event.preventDefault();
         selection.then((selected) => { if (selected.length) onFiles(selected); }).catch(console.error);
       }}>Open folder<input ref={configureDirectoryInput} type="file" multiple onChange={(event) => takeFiles(event.target.files)} /></label></div>}
-      {!compact && <div className="drop-formats">IPT · IAM · SOLID EDGE · CREO · NX · FUSION · CATIA · SOLIDWORKS · EPLAN · DWG · STEP · IFC</div>}
+      {!compact && <div className="drop-formats">IPT · IAM · SOLID EDGE · CREO · NX · FUSION · CATIA · SOLIDWORKS · EPLAN · SPLAN · DWG · STEP · IFC</div>}
     </div>
   );
 }
@@ -113,7 +114,7 @@ function Home({ onFiles }: { onFiles: (files: File[]) => void }) {
         <div className="hero-copy">
           <div className="eyebrow"><span /> Native CAD Viewer by JFK Solutions</div>
           <h1>Your CAD data.<br /><em>Right here.</em></h1>
-          <p>Open Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA, SolidWorks, EPLAN, AutoCAD, STEP, Rhino, FreeCAD, IFC and Sweet Home 3D files — plus common 3D formats — directly in your browser. No installation. No upload.</p>
+          <p>Open Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA, SolidWorks, EPLAN, sPlan, AutoCAD, STEP, Rhino, FreeCAD, IFC and Sweet Home 3D files — plus common 3D formats — directly in your browser. No installation. No upload.</p>
           <div className="trust-row">
             <span><ShieldCheck size={17} /> Processed locally</span>
             <span><Zap size={17} /> Opens in seconds</span>
@@ -150,6 +151,7 @@ function Home({ onFiles }: { onFiles: (files: File[]) => void }) {
             <div><strong>CATIA V5</strong><span>.CATPart parts, .CATProduct assemblies, .CATShape geometry and .cgr representations, individually or in ZIP workspaces</span></div>
             <div><strong>SolidWorks</strong><span>.sldprt parts, .sldasm assemblies and .slddrw drawings, individually or in ZIP workspaces</span></div>
             <div><strong>EPLAN Electric P8 and EPLAN 4/5</strong><span>P8 .ZW1 backups, extracted project folders and legacy .Z13 archives with selectable pages, decoded graphics and electrical metadata</span></div>
+            <div><strong>ABACOM sPlan</strong><span>.spl7 and .spl8 schematics with selectable sheets, symbols, text and embedded bitmaps</span></div>
             <div><strong>AutoCAD</strong><span>.dwg and ASCII or binary .dxf drawings</span></div>
             <div><strong>CAD exchange</strong><span>.step, .stp, .iges, .igs, .brep and .brp geometry with names and colors</span></div>
             <div><strong>Rhino and FreeCAD</strong><span>.3dm models and visible Part/PartDesign geometry from .fcstd documents</span></div>

@@ -40,6 +40,7 @@ import { createNxThreeGroup, disposeNxThreeGroup } from "./formats/nx";
 import { createCreoThreeGroup, disposeCreoThreeGroup } from "./formats/creo";
 import { createSolidEdgeThreeGroup, disposeSolidEdgeThreeGroup, resolveSolidEdgeThreeHit } from "./formats/solidedge";
 import { createEplanPageGroup, disposeEplanPageGroup, openEplanWorkspace } from "./formats/eplan";
+import { createSplanPageGroup, disposeSplanPageGroup, isSplanFile, MAX_SPLAN_FILE_BYTES, readSplanFile, type SplanPage } from "./formats/splan";
 import { configureDirectoryInput, pickDirectoryFiles } from "./files";
 
 type ViewerProps = {
@@ -119,6 +120,7 @@ function kindFor(path: string) {
     sh3d: "Sweet Home 3D project",
     demo3d: "Demo3D project", raw3d: "RAW3D scene",
     z13: "EPLAN 4/5 project", zw1: "EPLAN P8 backup", eplan: "EPLAN page drawing",
+    spl7: "sPlan 7 drawing", spl8: "sPlan 8 drawing",
   } as Record<string, string>)[extension(path)] ?? "3D model";
 }
 
@@ -174,8 +176,8 @@ function objectProperties(object: any, hit?: any): PropertySection[] {
   if (!object) return [];
   object.updateWorldMatrix?.(true, false);
   const position = object.getWorldPosition ? object.getWorldPosition(object.position.clone()) : object.position;
-  const metadata = object.userData?.eplan ?? object.userData?.inventor ?? object.userData?.creo ?? object.userData?.solidedge ?? object.userData?.nx ?? object.userData?.solidworks ?? object.userData?.catia ?? object.userData?.fusion ?? object.userData?.sweethome3d ?? object.userData?.raw3d ?? object.userData?.demo3d ?? {};
-  const metadataTitle = object.userData?.eplan ? "EPLAN metadata" : object.userData?.inventor ? "Inventor metadata" : object.userData?.creo ? "Creo metadata" : object.userData?.solidedge ? "Solid Edge metadata" : object.userData?.nx ? "Siemens NX metadata" : object.userData?.solidworks ? "SolidWorks metadata" : object.userData?.catia ? "CATIA metadata" : object.userData?.fusion ? "Fusion metadata" : object.userData?.sweethome3d ? "Sweet Home 3D metadata" : object.userData?.raw3d ? "RAW3D metadata" : "Demo3D metadata";
+  const metadata = object.userData?.splan ?? object.userData?.eplan ?? object.userData?.inventor ?? object.userData?.creo ?? object.userData?.solidedge ?? object.userData?.nx ?? object.userData?.solidworks ?? object.userData?.catia ?? object.userData?.fusion ?? object.userData?.sweethome3d ?? object.userData?.raw3d ?? object.userData?.demo3d ?? {};
+  const metadataTitle = object.userData?.splan ? "sPlan metadata" : object.userData?.eplan ? "EPLAN metadata" : object.userData?.inventor ? "Inventor metadata" : object.userData?.creo ? "Creo metadata" : object.userData?.solidedge ? "Solid Edge metadata" : object.userData?.nx ? "Siemens NX metadata" : object.userData?.solidworks ? "SolidWorks metadata" : object.userData?.catia ? "CATIA metadata" : object.userData?.fusion ? "Fusion metadata" : object.userData?.sweethome3d ? "Sweet Home 3D metadata" : object.userData?.raw3d ? "RAW3D metadata" : "Demo3D metadata";
   const primary = [
     { name: "Name", value: object.name || metadata.name || "Unnamed object" },
     { name: "Type", value: metadata.kind ? cleanName(metadata.kind) : object.type },
@@ -1057,7 +1059,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           if (engine.model.userData?.solidworksDocument) {
             disposeSolidWorksPreview(engine.model);
             SolidWorksThree.disposeSolidWorksThreeGroup?.(engine.model);
-          } else if (!disposeEplanPageGroup(engine.model) && !disposeCreoThreeGroup(engine.model) && !disposeSolidEdgeThreeGroup(runtime, engine.model) && !disposeNxThreeGroup(engine.model) && !disposeCatiaThreeGroup(engine.model) && !disposeFusionThreeGroup(runtime, engine.model) && !disposeDemo3DModel(engine.model)) InventorThree.disposeInventorThreeGroup?.(engine.model);
+          } else if (!disposeSplanPageGroup(engine.model) && !disposeEplanPageGroup(engine.model) && !disposeCreoThreeGroup(engine.model) && !disposeSolidEdgeThreeGroup(runtime, engine.model) && !disposeNxThreeGroup(engine.model) && !disposeCatiaThreeGroup(engine.model) && !disposeFusionThreeGroup(runtime, engine.model) && !disposeDemo3DModel(engine.model)) InventorThree.disposeInventorThreeGroup?.(engine.model);
           for (const url of engine.objectUrls ?? []) URL.revokeObjectURL(url);
           engine.objectUrls = [];
           engine.model = null;
@@ -1182,6 +1184,70 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           if (!source) throw new Error(`Could not read ${path} from the packaged workspace.`);
           try { return await source.read(0, Math.min(source.size, maximumBytes)); }
           finally { await source.close?.(); }
+        };
+
+        const splanSources = [
+          ...files.filter((file) => isSplanFile(file.name)).map((file) => ({ path: filePath(file), load: async () => file })),
+          ...sharedZipInventory.filter((entry) => isSplanFile(entry.path)).map((entry) => ({
+            path: entry.path as string,
+            load: async () => {
+              const source = await sharedZipProvider.open(entry.path);
+              if (!source) throw new Error(`Could not read ${entry.path} from the packaged workspace.`);
+              try {
+                if (source.size > MAX_SPLAN_FILE_BYTES) throw new Error(`${entry.path} is too large to open as an sPlan drawing.`);
+                return new File([await source.read(0, source.size)], entry.path.split("/").pop());
+              } finally {
+                await source.close?.();
+              }
+            },
+          })),
+        ];
+        const splanRoots: RootOption[] = [];
+        const splanPages = new Map<string, SplanPage | Error>();
+        if (splanSources.length) setStatus("Reading sPlan drawings…");
+        for (const { path, load } of splanSources) {
+          try {
+            const { sheets, version } = await readSplanFile(await load());
+            if (disposed) return;
+            sheets.forEach((sheet, index) => {
+              const pagePath = sheets.length === 1 ? path : `${path}/Sheet ${index + 1}.${extension(path)}`;
+              const splanPage = { sourcePath: path, version, sheet, index, total: sheets.length };
+              splanPages.set(pagePath.toLocaleLowerCase(), splanPage);
+              splanRoots.push({
+                path: pagePath,
+                label: `${path} · ${index + 1}. ${sheet.name}`,
+                kind: `sPlan ${version} drawing`,
+              });
+            });
+          } catch (cause) {
+            splanPages.set(path.toLocaleLowerCase(), cause instanceof Error ? cause : new Error(String(cause)));
+            splanRoots.push({ path, label: path, kind: kindFor(path) });
+          }
+          if (disposed) return;
+        }
+
+        const openSplanRoot = async (path: string, page: SplanPage | Error) => {
+          if (disposed) return;
+          const generation = ++rootGeneration;
+          rootController?.abort();
+          const controller = new AbortController();
+          rootController = controller;
+          const isCurrent = () => !disposed && !controller.signal.aborted && generation === rootGeneration;
+          setActiveRoot(path);
+          setTree(null);
+          clearSelection();
+          setError(null);
+          releaseModel();
+          if (page instanceof Error) throw page;
+          setStatus(`Rendering ${page.sheet.name}…`);
+          setProgress(70);
+          try {
+            const model = await createSplanPageGroup(runtime, page, renderer.capabilities.maxTextureSize, controller.signal);
+            if (isCurrent()) presentModel(model);
+            else disposeSplanPageGroup(model);
+          } catch (cause) {
+            if (isCurrent()) throw cause;
+          }
         };
 
         setStatus("Detecting EPLAN projects…");
@@ -1938,7 +2004,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           }
         };
 
-        const rootOptions = [...eplanRootOptions, ...inventorRootOptions, ...creoRootOptions, ...solidEdgeRootOptions, ...nxRootOptions, ...fusionRootOptions, ...solidWorksRootOptions, ...catiaRootOptions, ...catiaV4RootOptions, ...directRootOptions, ...archiveDirectRootOptions];
+        const rootOptions = [...splanRoots, ...eplanRootOptions, ...inventorRootOptions, ...creoRootOptions, ...solidEdgeRootOptions, ...nxRootOptions, ...fusionRootOptions, ...solidWorksRootOptions, ...catiaRootOptions, ...catiaV4RootOptions, ...directRootOptions, ...archiveDirectRootOptions];
         if (!rootOptions.length) throw new Error("No supported CAD document was found in this selection.");
         setRoots(rootOptions);
         const openWorkspaceRoot = async (path: string) => {
@@ -1949,6 +2015,8 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           setDocumentMode(nextDocumentMode);
           setViewMode(nextDocumentMode === "drawing" ? "linear" : "perspective");
           engine.applyDocumentMode(nextDocumentMode);
+          const splanPage = splanPages.get(path.toLocaleLowerCase());
+          if (splanPage) return openSplanRoot(path, splanPage);
           if (eplanDocumentPaths.has(path.toLocaleLowerCase())) {
             if (!openEplanRoot) throw new Error(`The EPLAN page ${path} is unavailable.`);
             return openEplanRoot(path);
@@ -1993,7 +2061,8 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
           return openInventorRoot(path);
         };
         rootLoaderRef.current = openWorkspaceRoot;
-        await openWorkspaceRoot(rootOptions[0].path);
+        const firstRoot = rootOptions.find(({ path }) => !(splanPages.get(path.toLocaleLowerCase()) instanceof Error)) ?? rootOptions[0];
+        await openWorkspaceRoot(firstRoot.path);
         if (eplanWorkspace && eplanWorkspace.availableLanguageCodes.length > 1) {
           const languages = eplanWorkspace.availableLanguageCodes.map((code) => ({ code, label: languageLabel(code) }));
           setDocumentLanguages(languages);
@@ -2394,7 +2463,7 @@ export function Viewer({ files, onClose, onOpenFiles }: ViewerProps) {
         </div>}
 
         <div className="camera-hint">{isDrawing ? <><span><b>Left drag</b> pan</span><span><b>Scroll</b> zoom</span><span><b>F</b> fit drawing</span></> : <><span><b>Left drag</b> orbit</span><span><b>Right drag</b> pan</span><span><b>Scroll</b> zoom</span><span><b>Double-click</b> focus</span></>}</div>
-        <div className="viewport-status"><span className="ready-dot" /> {status === "Ready" ? "Local session" : status}<span>{isDrawing ? "2D vector · WebGL" : "3D · WebGL"}</span></div>
+        <div className="viewport-status"><span className="ready-dot" /> {status === "Ready" ? "Local session" : status}<span>{isSplanFile(title) ? "2D drawing · WebGL" : isDrawing ? "2D vector · WebGL" : "3D · WebGL"}</span></div>
       </section>
 
       <aside className={`property-panel ${rightOpen ? "" : "closed"}`}>

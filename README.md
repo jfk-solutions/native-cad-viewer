@@ -1,6 +1,6 @@
 # Native CAD Viewer
 
-A modern, static 2D drawing and 3D model viewer by JFK Solutions for Autodesk Inventor, Siemens Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA V4/V5, SolidWorks, EPLAN, AutoCAD, Sweet Home 3D, Demo3D and common Three.js model formats. Files are parsed and rendered entirely in the browser: there is no upload service, no account and no Vault connection.
+A modern, static 2D drawing and 3D model viewer by JFK Solutions for Autodesk Inventor, Siemens Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA V4/V5, SolidWorks, EPLAN, sPlan, AutoCAD, Sweet Home 3D, Demo3D and common Three.js model formats. Files are parsed and rendered entirely in the browser: there is no upload service, no account and no Vault connection.
 
 The repository is designed for GitHub Pages. The complete minified CAD runtime is checked in at `public/vendor/cad-viewer-runtime.min.js`, so a clean Pages build does not need unpublished packages or the sibling development repositories.
 
@@ -32,6 +32,7 @@ See the [complete model format support matrix](./FORMAT_SUPPORT.md) for all acce
 | `.slddrw` | SolidWorks drawings with saved display geometry or embedded preview fallback |
 | `.Z13` | Legacy EPLAN 4/5 project archives with selectable pages, neutral vector graphics, function/device associations and source metadata |
 | `.zw1` / EPLAN P8 folder | P8 backups opened directly with a format-triggered 7-Zip WASM decoder, or extracted project folders selected through **Open folder**, with decoded page graphics, function placements, connection metadata and selectable pages |
+| `.spl7`, `.spl8` | ABACOM sPlan 7 and 8 schematics with selectable sheets, components, wiring, labels and embedded bitmaps. Open drawings directly, in a folder or in a ZIP workspace. |
 | `.dwg` | AutoCAD model space through `@node-projects/acad-ts` |
 | `.dxf` | ASCII and binary DXF; common line, arc, circle, polyline, point and 3D-face entities |
 | `.step`, `.stp` | STEP parts, assemblies, regularized Boolean solids, bounded half-spaces, analytic and locally refined spline curves/surfaces streamed and tessellated locally through the bundled dependency-free `step-file-format` Worker protocol, including Edition 3 companion references, ZIP/ZIP64 catalogs, materials, annotations, saved views and occurrence hierarchy |
