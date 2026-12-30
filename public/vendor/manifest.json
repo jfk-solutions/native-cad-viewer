@@ -1,36 +1,40 @@
 {
-  "version": "ee30a26176e616e5",
+  "version": "e209b4c6fbefc0fd",
   "libraries": {
     "inventor-file-format": {
-      "revision": "80e7a7da9e4523ad64a385aadb8a1266b317debe",
+      "revision": "0bbb1be3c9f4ee74c98ec496ca1b3a3c0f39a0fb",
       "modified": false
     },
     "step-file-format": {
-      "revision": "02137a27f8650105de361ae012c4fb9c805874ac",
+      "revision": "6102eae29b2fda7cde29dd12e8e0982fc1b5128b",
       "modified": false
     },
     "creo-file-format": {
-      "revision": "a1dbbabed958a1388031f5a4f68630dd9c637e7a",
+      "revision": "54d51de28623870afb9511d3e1d66952620a8c03",
       "modified": false
     },
     "solidedge-file-format": {
-      "revision": "a9ad42ad644bd522410cd90074863f650f6a4c21",
+      "revision": "c99d795806ad4163c72a3b5211aa4ea821e620c6",
       "modified": false
     },
     "simaticnx-file-format": {
-      "revision": "0981c661c6895b9c86a221bfe4b28afd43a7c380",
+      "revision": "6af8e58d7c107801c6c02204b81b144bd433070e",
       "modified": false
     },
     "catia-file-format": {
-      "revision": "bbc040d7d52c6309021e0c40061b8a21a2b2ddba",
+      "revision": "e77b86074878d7fe6aef84fcf2535675e6d1a063",
       "modified": false
     },
     "fusion-file-format": {
-      "revision": "37019b078602d18d365f8dc0a15ff627fa7d9187",
+      "revision": "d281726f6e4dc46ef0ec6cf1125c30f784f7c6b1",
       "modified": false
     },
     "solidworks-file-format": {
-      "revision": "29f4f31dc3d4d1eff992c05c9970503a665ae552",
+      "revision": "2f02905ee192ca0c004b83d55560d0c0c2a649ed",
+      "modified": false
+    },
+    "cad/electrical/electrical-file-formats": {
+      "revision": "cb1996fd3d5c0575af1fc6949cf053a00b4946c6",
       "modified": false
     }
   },
@@ -49,12 +53,12 @@
     "7z-wasm/7zz.wasm": "e16c6997e2eaa89575c0dd1f305074be629c3f4d87246244d37fd19debc8a285",
     "bzip2-wasm/bzip2-1.0.8/bzip2.mjs": "5fa4249a16c0e3e045a673bb0754d3583ddd50209c0a2ef88a04d4e9e4262d33",
     "bzip2-wasm/bzip2-1.0.8/bzip2.wasm": "39508deac208c5d06edbeb3e04e9280a227830eb247e867977f0d2046703860a",
-    "cad-viewer-runtime.min.js": "6801a041e3f8404b7bf0c57847381d56627b5b3f316c603dae6fd40d937476ff",
+    "cad-viewer-runtime.min.js": "4162d73e5dd7b34769492279a86fa3d9df085233dc2d7278f0a11f374fb3e382",
     "opencascade/opencascade.full.js": "8016d504d881f5f3b9f9431524dc8dadd03088588b828e2d18e096bc5fedd5ba",
     "opencascade/opencascade.full.wasm": "4b6a74398987eb3ca6bedc7d1b29d6a5af74d0613a9f3bf013a52d7d5d1b5937",
     "rhino3dm/rhino3dm.js": "7f3b804afda0cafbf456d5729f2980a6011cf90e882b8156c674e78696e2005a",
     "rhino3dm/rhino3dm.wasm": "18cb4b663cda1167d510e49c7780808a14f8ea3b609bcf751f5b6062e7692df2",
-    "step-file-format.worker.min.js": "d5e9504fb9e8ba5af4ba5efd1abcf17f3cdf851448890c259946d6666dd0ac3d",
+    "step-file-format.worker.min.js": "3e4d7d4310b8bce50fa4b79269281e63b4dd35aa8e07aaf70a54024e0ab245b3",
     "web-ifc/web-ifc.wasm": "392b547232aa63df84961d9d3d6e2a7a259cd832b888830cab2ee30778bf28a0"
   }
 }

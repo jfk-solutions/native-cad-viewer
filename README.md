@@ -149,6 +149,7 @@ C:\Data\Git\JFK-Solutions\simaticnx-file-format
 C:\Data\Git\JFK-Solutions\catia-file-format
 C:\Data\Git\JFK-Solutions\fusion-file-format
 C:\Data\Git\JFK-Solutions\solidworks-file-format
+C:\Data\Git\JFK-Solutions\cad\electrical\electrical-file-formats
 ```
 
 Build the native CAD libraries, then regenerate the browser bundle:
@@ -186,6 +187,10 @@ cd C:/Data/Git/JFK-Solutions/solidworks-file-format
 npm install
 npm run build
 
+cd C:/Data/Git/JFK-Solutions/cad/electrical/electrical-file-formats
+npm ci
+npm run build
+
 cd C:/Data/Git/JFK-Solutions/inventor-viewer
 npm install
 npm run bundle:vendor
@@ -195,6 +200,8 @@ npm run build
 `scripts/runtime-entry.mjs` combines Inventor, Solid Edge, PTC Creo, Siemens NX, Fusion, CATIA and SolidWorks parsing, their viewer adapters, the npm-hosted `@node-projects/acad-ts` package, Three.js, OrbitControls, model loaders and exporters. `scripts/build-vendor.mjs` creates the minified runtime and dedicated minified STEP worker, copies their license notices and the BZip2, OpenCascade, Rhino and IFC browser assets, and updates `src/runtime-version.ts` with a hash covering bundled JavaScript and lazy WASM assets. `public/vendor/manifest.json` records native library revisions, installed format-package versions and asset checksums. The unpublished STEP, Solid Edge, Creo, Siemens NX, Fusion and CATIA libraries are compiled directly from sibling repositories into committed minified assets, so production builds remain standalone. OpenCascade, Rhino, IFC and FCStd archive code remain format-triggered rather than entering the initial application payload. Commit the generated runtime, STEP worker, decoder directories and version file whenever their source packages change; the hash prevents browsers and GitHub Pages from reusing older CAD code.
 
 See [the dependency update audit](./FORMAT_LIBRARY_UPDATES.md) for reviewed capabilities, compatibility decisions and remaining limits. Run `npm run test:formats` for adapter regressions and `npm run test:browser` for WebGL shader and Rhino worker/WASM smoke tests (Edge on Windows; install Playwright Chromium on other platforms, or set `PLAYWRIGHT_CHANNEL`).
+
+The vendor build verifies the committed OpenCascade JavaScript and WASM files against the manifest. To replace the kernel, set `OPENCASCADE_ROOT` to an installed OpenCascade.js package directory before running `npm run bundle:vendor`.
 
 ## GitHub Pages
 

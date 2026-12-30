@@ -27,6 +27,13 @@ try {
   await page.goto(`${origin}/src/styles.css`);
   const result = await page.evaluate(async bytes => {
     const runtime = await import("/vendor/cad-viewer-runtime.min.js");
+    // ZIP method 12 exercises Inventor's lazy BZip2 import and its WASM path.
+    const zip = Uint8Array.from(atob("UEsDBC4AAAAMAEpknl1GEU4VJgAAAAMAAAAIAAAAcGFydC50eHRCWmg5MUFZJlNZiAT9jQAAAIQALAAgACGYGYFhdyRThQkIgE/Y0FBLAQIuAC4AAAAMAEpknl1GEU4VJgAAAAMAAAAIAAAAAAAAAAAAAACAAQAAAABwYXJ0LnR4dFBLBQYAAAAAAQABADYAAABMAAAAAAA="), c => c.charCodeAt(0));
+    const archive = await runtime.Inventor.ZipFileProvider.open(new runtime.Inventor.BlobByteSource(new Blob([zip])));
+    const entry = await archive.open("part.txt");
+    const content = new TextDecoder().decode(await entry.read(0, entry.size));
+    await entry.close?.();
+    if (content !== "CAD") throw new Error("Incorrect BZip2 ZIP entry content");
     const { applyNxTextureLayers } = await import("/src/formats/nx-textures.ts");
     const T = runtime.THREE, renderer = new T.WebGLRenderer(), scene = new T.Scene();
     const camera = new T.PerspectiveCamera(45, 1, 0.1, 10);
